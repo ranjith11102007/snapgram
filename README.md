@@ -173,11 +173,11 @@ requirements-dev.txt                       Development-only local PostgreSQL hel
 
 ## Phase 7: Render deployment (free tier)
 
-`render.yaml` selects **Python 3.12** and `runtime.txt` pins **3.12.13**. Production settings live in `config/settings/production.py`; `wsgi.py`/`asgi.py` default to production so the app fails closed if `DJANGO_SETTINGS_MODULE` is unset. A custom system check (`config/checks.py`, enabled only under production settings) fails fast when `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECRET_KEY`, persistent `STORAGE_BACKEND`, or SMTP `EMAIL_BACKEND` are misconfigured. Run `python manage.py check --settings=config.settings.production --deploy` as a pre-deploy gate; the only expected warnings are `security.W005`/`security.W021` for HSTS subdomains/preload, which are intentionally off on shared domains.
+`render.yaml` sets `PYTHON_VERSION=3.12.13` and `.python-version` pins **3.12.13** (Render ignores `runtime.txt`). Production settings live in `config/settings/production.py`; `wsgi.py`/`asgi.py` default to production so the app fails closed if `DJANGO_SETTINGS_MODULE` is unset. A custom system check (`config/checks.py`, enabled only under production settings) fails fast when `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECRET_KEY`, persistent `STORAGE_BACKEND`, or SMTP `EMAIL_BACKEND` are misconfigured. `build.sh` runs `python manage.py check --settings=config.settings.production --deploy` as a pre-deploy gate; the only expected warnings are `security.W005`/`security.W021` for HSTS subdomains/preload, which are intentionally off on shared domains.
 
 **Build command:**
 ```bash
-python -m pip install --upgrade pip && python -m pip install -r requirements.txt && python manage.py collectstatic --noinput
+bash build.sh
 ```
 
 **Start command:**
@@ -195,7 +195,7 @@ gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --
 
 **Required environment variables:** `DJANGO_SETTINGS_MODULE=config.settings.production`, `SECRET_KEY` (50+ random characters), `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DATABASE_URL` (or `DB_*`), `STORAGE_BACKEND`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, `AWS_S3_ADDRESSING_STYLE`, `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`. Django admin is disabled in production unless `ENABLE_DJANGO_ADMIN=True`.
 
-**Migration strategy:** after provisioning PostgreSQL, run `python manage.py migrate --noinput` once as a Render Shell/Job with production settings, then deploy. `collectstatic` runs in the build; migrations are not run automatically at startup.
+**Migration strategy:** `build.sh` runs `collectstatic`, the production deploy check, and `python manage.py migrate --noinput --settings=config.settings.production` during every build. Render Free has no Shell and no pre-deploy command, so migrations must happen in the build. To run `migrate` manually from a local machine against an external PostgreSQL when local `.env` defines `DB_*`, set `DB_SSLMODE=require` alongside the `DB_*` overrides (PowerShell deletes an env var when assigned `''`, so don't rely on an empty `DB_HOST`).
 
 **Free-tier limits:** Render free web services sleep after ~15 minutes of inactivity (cold starts take ~30–60s), provide ~750 instance-hours/month, 512 MB RAM, 0.1 CPU, and no persistent disk. HSTS `includeSubDomains`/`preload` default to `False` to avoid affecting other subdomains on shared/custom domains; enable only once verified.
 

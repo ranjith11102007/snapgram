@@ -103,7 +103,10 @@ DATABASES = {
         "CONN_MAX_AGE": env("DB_CONN_MAX_AGE", default=0, cast=int),
     }
 }
-if _url_db.get("OPTIONS") and not _db_host_override:
+_db_sslmode = env("DB_SSLMODE", default="")
+if _db_sslmode:
+    DATABASES["default"]["OPTIONS"] = {"sslmode": _db_sslmode}
+elif _url_db.get("OPTIONS") and not _db_host_override:
     DATABASES["default"]["OPTIONS"] = _url_db["OPTIONS"]
 
 # Django admin and production deployment checks are opt-in outside development.

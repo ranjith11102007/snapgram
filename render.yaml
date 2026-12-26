@@ -5,18 +5,22 @@
 #
 # Before deploying, create a free S3-compatible bucket (Cloudflare R2, Backblaze
 # B2, or Supabase Storage) and a free SMTP account, then supply the `sync: false`
-# values in the Render dashboard. Run `python manage.py migrate --noinput` as a
-# one-off Render Shell/Job after the first successful build.
+# values in the Render dashboard. `build.sh` runs the production deploy check
+# and database migrations during each build (Render Free has no Shell).
+#
+# Render ignores runtime.txt and uses PYTHON_VERSION / .python-version instead.
 
 services:
   - type: web
     name: snapgram
     runtime: python
     plan: free
-    buildCommand: python -m pip install --upgrade pip && python -m pip install -r requirements.txt && python manage.py collectstatic --noinput
+    buildCommand: bash build.sh
     startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 --access-logfile - --error-logfile -
     healthCheckPath: /health/
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.13"
       - key: DJANGO_SETTINGS_MODULE
         value: config.settings.production
       - key: DEBUG
