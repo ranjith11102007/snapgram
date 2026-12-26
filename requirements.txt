@@ -1,0 +1,9 @@
+# SNAPGRAM — free, open-source dependencies (exact versions pinned)
+Django==5.2.20
+psycopg[binary]==3.3.11
+Pillow==11.3.0
+whitenoise==6.12.0
+gunicorn==23.0.0
+django-storages[s3]==1.14.6
+boto3==1.45.8
+python-decouple==3.8

@@ -1,0 +1,47 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}SNAPGRAM{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="{% url 'core:home' %}">SNAPGRAM</a>
+        <nav class="site-nav" aria-label="Main navigation">
+          <a href="{% url 'core:home' %}">Home</a>
+          <a href="{% url 'social:user_search' %}">Discover</a>
+          {% if user.is_authenticated %}
+            <a href="{% url 'notifications:list' %}">Notifications <span class="notification-badge" aria-label="Unread notifications">{{ unread_notification_count }}</span></a>
+            <a href="{% url 'posts:create' %}">New post</a>
+            <a href="{% url 'accounts:profile_detail' username=user.username %}">Profile</a>
+            <a href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+            <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
+              {% csrf_token %}
+              <button type="submit" class="link-button">Log out</button>
+            </form>
+          {% else %}
+            <a href="{% url 'accounts:login' %}">Log in</a>
+            <a href="{% url 'accounts:register' %}">Sign up</a>
+          {% endif %}
+        </nav>
+      </div>
+    </header>
+
+    <main class="container site-main">
+      {% if messages %}
+        <ul class="messages" aria-live="polite">
+          {% for message in messages %}
+            <li class="message message--{{ message.tags }}">{{ message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}Followers of {{ profile_user.username }} · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="feed-layout">
+    <div class="feed-intro">
+      <div>
+        <h1>Followers of {{ profile_user.username }}</h1>
+        <p class="muted">{{ page_obj.paginator.count }} {{ follow_type|default:"followers" }}</p>
+      </div>
+      {% if is_owner %}
+        <a class="btn" href="{% url 'posts:create' %}">New post</a>
+      {% endif %}
+    </div>
+
+    {% if page_obj %}
+      <div class="feed-list">
+        {% for followed in page_obj.object_list %}
+          <article class="post-card card" style="grid-template-columns: auto 1fr auto;">
+            <div class="post-author-info">
+              <a class="post-author-name" href="{% url 'social:profile_detail' username=followed.username %}">
+                {{ followed.profile.public_name }}
+              </a>
+              <span class="muted">@{{ followed.username }}</span>
+            </div>
+            {% if followed.profile.avatar %}
+              <img
+                class="avatar avatar--sm post-image"
+                src="{{ followed.profile.avatar.url }}"
+                alt="Profile photo of {{ followed.username }}"
+              >
+            {% else %}
+              <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">
+                {{ followed.profile.initials }}
+              </div>
+            {% endif %}
+            <time class="post-timestamp muted" datetime="{{ followed.date_joined|date:'c' }}">
+              {{ followed.date_joined|date:"M j, Y" }}
+            </time>
+          </article>
+        {% endfor %}
+      </div>
+      {% include "core/_pagination.html" %}
+    {% else %}
+      <div class="empty-state card">
+        <p>This user has no followers yet.</p>
+        {% if is_owner %}
+          <a class="btn" href="{% url 'posts:create' %}">Share your first post</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

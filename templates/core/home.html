@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}{% if user.is_authenticated %}Home{% else %}SNAPGRAM{% endif %} · Photos{% endblock %}
+
+{% block content %}
+  <div class="feed-layout">
+    <div class="feed-intro">
+      <div>
+        <h1>Latest photos</h1>
+        <p class="muted">Fresh posts from everyone on SNAPGRAM, newest first.</p>
+      </div>
+      {% if user.is_authenticated %}
+        <a class="btn" href="{% url 'posts:create' %}">New post</a>
+      {% endif %}
+    </div>
+
+    {% if posts %}
+      <div class="feed-list">
+        {% for post in posts %}
+          {% include "posts/_post_card.html" %}
+        {% endfor %}
+      </div>
+      {% include "core/_pagination.html" %}
+    {% else %}
+      <div class="empty-state card">
+        {% if user.is_authenticated %}
+          <h2>No posts yet</h2>
+          <p>Be the first to share a photo with SNAPGRAM.</p>
+          <a class="btn" href="{% url 'posts:create' %}">Create your first post</a>
+        {% else %}
+          <h2>Welcome to SNAPGRAM</h2>
+          <p>No photos have been shared yet. Join to post your first one.</p>
+          <a class="btn" href="{% url 'accounts:register' %}">Sign up</a>
+          <a class="btn btn--secondary" href="{% url 'accounts:login' %}">Log in</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

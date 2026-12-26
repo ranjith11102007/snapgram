@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Sign up · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <section class="auth-card card">
+    <h1>Create your SNAPGRAM account</h1>
+    <p class="muted">Share photos and connect with people.</p>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <ul class="error-list" role="alert">
+          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+
+      {% for field in form %}
+        <div class="form-row">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
+          {% for error in field.errors %}
+            <p class="field-error" role="alert">{{ error }}</p>
+          {% endfor %}
+        </div>
+      {% endfor %}
+
+      <button type="submit" class="btn btn--block">Sign up</button>
+    </form>
+
+    <p class="muted form-footer">Already have an account? <a href="{% url 'accounts:login' %}">Log in</a></p>
+  </section>
+{% endblock %}

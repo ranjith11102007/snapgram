@@ -1,0 +1,206 @@
+# SNAPGRAM
+
+Photo-centric social media platform — CodeAlpha Full Stack Development, Task 2.
+
+**Current status: Phase 7 — Deployment-ready.** Registration, login/logout, password reset, public profiles, validated avatar uploads, photo posts, the public paginated home feed, follows, likes, comments, case-insensitive user search, and in-app notifications are implemented. Free-tier Render deployment configuration is provided below; no deployment has been executed. All tooling and libraries are free and open-source; no paid APIs or external notification services are used.
+
+## Tech stack
+
+- **Frontend:** HTML5, CSS3, vanilla JavaScript (no build step)
+- **Backend:** Python 3.12 + Django 5.2 LTS
+- **Database:** PostgreSQL (local, self-hosted in development)
+- **Version control:** Git + GitHub
+
+> Compatibility note: Django 5.2 LTS supports Python 3.10–3.13. Use Python **3.12**, not Python 3.14.
+
+## Local setup (Windows / PowerShell)
+
+### 1. Create a Python 3.12 virtual environment
+
+If Python 3.12 is not installed, install it for free with `uv` (`uv python install 3.12`) or from python.org.
+
+```powershell
+& (uv python find 3.12) -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt   # optional: local PostgreSQL helper
+```
+
+### 2. Create your local `.env`
+
+```powershell
+Copy-Item .env.example .env
+python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+```
+
+Paste the generated key into `SECRET_KEY` in `.env`. Never commit `.env`.
+
+### 3. Start a free local PostgreSQL server
+
+**Option A — no admin rights, no cloud account (`pgserver`, bundled PostgreSQL 16):**
+
+```powershell
+python -c "import pgserver; from pathlib import Path; s = pgserver.get_server(Path('.pgdata').resolve(), cleanup_mode=None); print(s.get_uri())"
+```
+
+The command prints a URI such as `postgresql://postgres:@127.0.0.1:51278/postgres`. Note the port. The server keeps running in the background and its data lives in the gitignored `.pgdata/` directory.
+
+The `pgserver` wheel omits PostgreSQL's timezone files; copy the free `tzdata` zoneinfo files once so Django's `TIME_ZONE = "UTC"` works:
+
+```powershell
+Copy-Item -LiteralPath .venv\Lib\site-packages\tzdata\zoneinfo -Destination .venv\Lib\site-packages\pgserver\pginstall\share\postgresql\timezone -Recurse -Force
+```
+
+Create the local `snapgram` role and database using the bundled `psql` (replace `<PORT>` with the printed port):
+
+```powershell
+& .venv\Lib\site-packages\pgserver\pginstall\bin\psql.exe -h 127.0.0.1 -p <PORT> -U postgres -d postgres -c "CREATE ROLE snapgram LOGIN CREATEDB PASSWORD 'snapgram_dev_local';" -c "CREATE DATABASE snapgram OWNER snapgram;"
+```
+
+Set `DB_PORT=<PORT>` in `.env` to match.
+
+**Option B — existing local PostgreSQL installation:** create a `snapgram` database and user, then set `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` in `.env`.
+
+### 4. Run Django
+
+```powershell
+python manage.py check
+python manage.py migrate
+python manage.py runserver
+```
+
+Other useful commands:
+
+```powershell
+python manage.py test
+python manage.py check --settings=config.settings.production --deploy
+```
+
+Visit `http://127.0.0.1:8000/health/` — a `{"status": "ok"}` JSON response confirms the app and PostgreSQL connection are working. The Django admin is available at `/django-admin/` once a superuser is created (no accounts or demo data are pre-created).
+
+## Phase 1 features (local inspection)
+
+| Page | URL | Access |
+| --- | --- | --- |
+| Sign up | `/accounts/register/` | Public |
+| Log in | `/accounts/login/` | Public |
+| Log out | `/accounts/logout/` (POST only, CSRF-protected) | Authenticated |
+| Password reset | `/accounts/password-reset/` | Public (link printed in terminal in dev) |
+| Own profile shortcut | `/profile/` | Authenticated (redirects to `/u/<username>/`) |
+| Edit profile | `/profile/edit/` | Owner only |
+| Public profile | `/u/<username>/` | Public (all v1 profiles are public) |
+
+- Passwords are hashed with Django's default PBKDF2 hasher and validated with Django's built-in validators.
+- Every new user automatically gets a `Profile` via a `post_save` signal.
+- Profile photos accept JPEG, PNG, or WebP up to 5 MB; content is verified with Pillow, EXIF metadata stripped, and the image center-cropped to a 512×512 WebP stored under `media/avatars/` with a UUID filename.
+- Automated tests create a temporary PostgreSQL test database (`test_snapgram`), so the local `snapgram` role needs `CREATEDB` (included in the setup command above). Test uploads go to a temporary directory and are cleaned up.
+
+## Phase 2 features (local inspection)
+
+| Page | URL | Access |
+| --- | --- | --- |
+| Create post | `/posts/new/` | Authenticated |
+| Post detail | `/posts/<id>/` | Public |
+| Edit post | `/posts/<id>/edit/` | Author only |
+| Delete post | `/posts/<id>/delete/` (GET confirms, POST + CSRF deletes) | Author only |
+| Posts on profile | `/u/<username>/` | Public (newest first, with empty state) |
+
+- Captions are optional (max 2200 characters); a photo is required on every post.
+- Post photos accept JPEG, PNG, or WebP up to 5 MB and at most 6000px per side. Content is checked with Pillow (`verify()` + `load()`), EXIF metadata is stripped, transparent pixels are composited onto white, and images are resized to at most 1600px and saved as WebP under `media/posts/<year>/<month>/` with a UUID filename.
+- Replacing or deleting a post photo removes the old file after the database transaction commits.
+- All profiles and posts are public in v1; the home feed, likes, comments, follows, and notifications were added in later phases.
+
+## Phase 3 features (local inspection)
+
+| Page | URL | Access |
+| --- | --- | --- |
+| Home feed | `/` | Public (all posts, newest first, 10 per page) |
+| Public profile + posts | `/u/<username>/` | Public (newest first, 10 per page) |
+
+- The home feed shows posts from all users (`select_related("author__profile")`, no N+1 queries) with author avatars and names linked to public profiles and each post linked to its detail page.
+- Empty feed and empty profile states guide visitors to sign up or create their first post.
+- Successful login and registration redirect to `/`; the header brand and "Home" link point to `/`.
+- All profiles and posts remain public in v1.
+
+## Phase 4 features (local inspection)
+
+| Page | URL | Access |
+| --- | --- | --- |
+| Public profile + follow toggle | `/u/<username>/` | Public; follow requires login (POST + CSRF) |
+| Followers list | `/u/<username>/followers/` | Public, paginated |
+| Following list | `/u/<username>/following/` | Public, paginated |
+
+## Phase 5 features (local inspection)
+
+| Action | URL | Access |
+| --- | --- | --- |
+| Like / unlike | `/posts/<id>/like/` (POST + CSRF) | Authenticated |
+| Add a comment | `/posts/<id>/comment/` (POST + CSRF) | Authenticated |
+| Edit / delete a comment | `/posts/<id>/comment/<comment_id>/edit/`, `/delete/` (POST + CSRF) | Comment author only |
+
+- Likes are idempotent and unique per `(user, post)`; users cannot like their own posts.
+- Comments accept 1–1000 characters, show newest first, and can only be edited or deleted by their author.
+
+## Phase 6 features (local inspection)
+
+| Page / action | URL | Access |
+| --- | --- | --- |
+| Discover people | `/u/discover/?q=<query>` | Public, paginated; case-insensitive username/display-name search |
+| Notifications | `/notifications/` | Authenticated, paginated |
+| Mark one notification as read | `/notifications/<id>/read/` (POST + CSRF) | Recipient only |
+| Mark all notifications as read | `/notifications/read-all/` (POST + CSRF) | Authenticated |
+
+- In-app notifications are created for follows, likes on your posts, and comments on your posts; users are never notified about their own actions, and duplicate notifications for the same action are prevented by database constraints.
+- Notification history is kept when a like is removed, a comment or post is deleted, or a user unfollows; unread counts appear in the navigation bar.
+- No external notification services, paid APIs, or sample data are used.
+
+## Project layout
+
+```text
+config/settings/{base,dev,production}.py   Django settings (split by environment)
+config/{urls,wsgi,asgi}.py                 Root URLConf and server entry points
+apps/{core,accounts,posts,social,notifications}/   Domain applications
+templates/base.html                        Shared HTML shell (original SNAPGRAM branding)
+templates/accounts/, templates/registration/ Account and auth page templates
+templates/posts/                           Post card, detail, form, and delete templates
+static/css/base.css                        Original responsive stylesheet
+media/                                     Local development uploads (gitignored)
+.env.example                               Safe environment-variable template
+requirements.txt                           Runtime dependencies (pinned)
+requirements-dev.txt                       Development-only local PostgreSQL helper
+```
+
+## Phase 7: Render deployment (free tier)
+
+`render.yaml` selects **Python 3.12** and `runtime.txt` pins **3.12.13**. Production settings live in `config/settings/production.py`; `wsgi.py`/`asgi.py` default to production so the app fails closed if `DJANGO_SETTINGS_MODULE` is unset. A custom system check (`config/checks.py`, enabled only under production settings) fails fast when `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECRET_KEY`, persistent `STORAGE_BACKEND`, or SMTP `EMAIL_BACKEND` are misconfigured. Run `python manage.py check --settings=config.settings.production --deploy` as a pre-deploy gate; the only expected warnings are `security.W005`/`security.W021` for HSTS subdomains/preload, which are intentionally off on shared domains.
+
+**Build command:**
+```bash
+python -m pip install --upgrade pip && python -m pip install -r requirements.txt && python manage.py collectstatic --noinput
+```
+
+**Start command:**
+```bash
+gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 --access-logfile - --error-logfile -
+```
+
+**Health check path:** `/health/`
+
+**Database:** settings accept either `DATABASE_URL` (Render PostgreSQL or a free external PostgreSQL such as Neon/Supabase) or explicit `DB_*` variables. External hosts use `sslmode=require` by default. Note that **Render's own free PostgreSQL expires after 30 days** and requires a paid upgrade to keep data; use a genuinely free external PostgreSQL if zero charges are required.
+
+**Media:** Render's free web service has an ephemeral filesystem and Django does not serve `/media/` with `DEBUG=False`. Provision a free S3-compatible bucket (Cloudflare R2, Backblaze B2, or Supabase Storage) and set `STORAGE_BACKEND=storages.backends.s3.S3Storage` plus the `AWS_*` variables. `django-storages[s3]` and `boto3` are already installed.
+
+**Email:** configure a free SMTP service (e.g. Brevo) with `EMAIL_BACKEND`, `EMAIL_*`, and `DEFAULT_FROM_EMAIL`; the console backend is development-only.
+
+**Required environment variables:** `DJANGO_SETTINGS_MODULE=config.settings.production`, `SECRET_KEY` (50+ random characters), `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DATABASE_URL` (or `DB_*`), `STORAGE_BACKEND`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`. Django admin is disabled in production unless `ENABLE_DJANGO_ADMIN=True`.
+
+**Migration strategy:** after provisioning PostgreSQL, run `python manage.py migrate --noinput` once as a Render Shell/Job with production settings, then deploy. `collectstatic` runs in the build; migrations are not run automatically at startup.
+
+**Free-tier limits:** Render free web services sleep after ~15 minutes of inactivity (cold starts take ~30–60s), provide ~750 instance-hours/month, 512 MB RAM, 0.1 CPU, and no persistent disk. HSTS `includeSubDomains`/`preload` default to `False` to avoid affecting other subdomains on shared/custom domains; enable only once verified.
+
+## Roadmap
+
+See the approved `PROJECT_PLAN.md` for the full architecture, schema, security requirements, deployment plan, and Phase 0–7 roadmap. All v1 profiles are public; private accounts and follow requests are future enhancements.
+
+No paid services are connected. Brute-force/rate-limit protection for login and registration is recommended before high-traffic public launch.

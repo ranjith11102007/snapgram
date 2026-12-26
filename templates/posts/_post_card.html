@@ -1,0 +1,66 @@
+{% url 'accounts:profile_detail' username=post.author.username as author_url %}
+<article class="post-card card" aria-labelledby="post-author-{{ post.pk }}">
+  <header class="post-header">
+    <a class="post-avatar-link" href="{{ author_url }}" aria-label="Profile of {{ post.author.username }}">
+      {% if post.author.profile.avatar %}
+        <img
+          class="avatar avatar--sm"
+          src="{{ post.author.profile.avatar.url }}"
+          alt="Profile photo of {{ post.author.username }}"
+          width="44"
+          height="44"
+        >
+      {% else %}
+        <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">
+          {{ post.author.profile.initials }}
+        </div>
+      {% endif %}
+    </a>
+    <div class="post-author-info">
+      <a id="post-author-{{ post.pk }}" class="post-author-name" href="{{ author_url }}">
+        {{ post.author.profile.public_name }}
+      </a>
+      <span class="muted">@{{ post.author.username }}</span>
+    </div>
+    <time class="post-timestamp muted" datetime="{{ post.created_at|date:'c' }}">
+      {{ post.created_at|date:"M j, Y, g:i a" }}
+    </time>
+  </header>
+
+  <a class="post-image-link" href="{% url 'posts:detail' pk=post.pk %}">
+    <img
+      class="post-image"
+      src="{{ post.image.url }}"
+      alt="{% if post.caption %}Photo posted by {{ post.author.username }}: {{ post.caption|truncatechars:100 }}{% else %}Photo posted by {{ post.author.username }}{% endif %}"
+      loading="lazy"
+    >
+  </a>
+
+  {% if post.caption %}
+    <p class="post-caption">{{ post.caption|linebreaksbr }}</p>
+  {% endif %}
+
+  <footer class="post-footer">
+    <a class="post-permalink" href="{% url 'posts:detail' pk=post.pk %}">View post</a>
+
+    <div class="post-actions-small">
+      {% if user.is_authenticated %}
+        <form method="post" action="{% url 'posts:toggle_like' pk=post.pk %}" class="inline-form">
+          {% csrf_token %}
+          <button class="btn btn--like-toggle like-button small-button" type="submit" data-post-id="{{ post.pk }}" data-action="{% if post.user_liked %}unlike{% else %}like{% endif %}">
+            {% if post.user_liked %}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 8.05 1.16l3.02-2.86c.52-.49 1.17-.4 1.46.09L12 4l6.95 7.11c.28.33.44.78.44 1.31 0 1.09-.02 2.72-.01 4.05l-.35 2.86c-1.11.94-2.24 1.55-3.39 1.84zM12 5.38l-1.45 1.32c-3.56 3.17-7.07 5.06-10.04 5.47L.61 11.09c-.29.47-.18.96.35 1.32l8.05 5.88c.54.39 1.23.08 1.46-.35l3.02-2.86c.53-.48.77-1.17.49-1.46z"/>
+              </svg>
+            {% else %}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+              </svg>
+            {% endif %}
+          </button>
+        </form>
+      {% endif %}
+      <span class="like-count small-count">{{ post.like_count }}</span>
+    </div>
+  </footer>
+</article>

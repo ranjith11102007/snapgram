@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}Post by @{{ post.author.username }} · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <p class="back-link">
+    <a href="{% url 'accounts:profile_detail' username=post.author.username %}">&larr; Back to @{{ post.author.username }}'s profile</a>
+  </p>
+
+  {% include "posts/_post_card.html" %}
+
+  <section class="post-engagement card">
+    <header class="section-heading">
+      <h2>Engagement</h2>
+    </header>
+
+    {% if is_post_owner %}
+      <div class="post-actions">
+        <a class="btn btn--secondary" href="{% url 'posts:edit' pk=post.pk %}">Edit post</a>
+        <a class="btn btn--danger" href="{% url 'posts:delete' pk=post.pk %}">Delete post</a>
+      </div>
+    {% endif %}
+
+    <div class="like-section">
+      {% if user.is_authenticated %}
+        <form method="post" action="{% url 'posts:toggle_like' pk=post.pk %}" class="inline-form">
+          {% csrf_token %}
+          <button
+            class="btn btn--like-toggle like-button"
+            type="submit"
+            data-post-id="{{ post.pk }}"
+            data-action="{% if user_liked %}unlike{% else %}like{% endif %}"
+          >
+            {% if user_liked %}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 8.05 1.16l3.02-2.86c.52-.49 1.17-.4 1.46.09L12 4l6.95 7.11c.28.33.44.78.44 1.31 0 1.09-.02 2.72-.01 4.05l-.35 2.86c-1.11.94-2.24 1.55-3.39 1.84zM12 5.38l-1.45 1.32c-3.56 3.17-7.07 5.06-10.04 5.47L.61 11.09c-.29.47-.18.96.35 1.32l8.05 5.88c.54.39 1.23.08 1.46-.35l3.02-2.86c.53-.48.77-1.17.49-1.46z"/>
+              </svg>
+            {% else %}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+              </svg>
+            {% endif %}
+          </button>
+        </form>
+      {% endif %}
+      <span class="like-count">{{ like_count }}</span>
+    </div>
+
+    <div class="comment-section">
+      <h3 class="section-heading">{{ comment_count }} comments</h3>
+      {% if request.user.is_authenticated %}
+        <form class="comment-form" action="{% url 'posts:add_comment' pk=post.pk %}" method="post">
+          {% csrf_token %}
+          <textarea name="text" class="comment-textarea" rows="2" placeholder="Add a comment..." maxlength="1000" required></textarea>
+          <button type="submit" class="btn btn--secondary">Post</button>
+        </form>
+      {% endif %}
+
+      <ul class="comment-list">
+        {% for comment in post.comments.all %}
+          {% if forloop.counter <= 10 %}
+            <li class="comment-item">
+              <div class="comment-author">
+                {{ comment.author.profile.public_name }} @{{ comment.author.username }}
+              </div>
+              <div class="comment-text">{{ comment.text|linebreaksbr }}</div>
+              <div class="comment-meta">
+                {{ comment.created_at|date:"M j, Y" }}
+                {% if comment.author_id == user.pk %}
+                  <form method="post" action="{% url 'posts:comment_edit' pk=post.pk comment_id=comment.pk %}" class="inline-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="text" value="{{ comment.text }}">
+                    <button type="submit" class="link-button comment-edit-link">Edit</button>
+                  </form>
+                  <form method="post" action="{% url 'posts:comment_delete' pk=post.pk comment_id=comment.pk %}" class="inline-form">
+                    {% csrf_token %}
+                    <button type="submit" class="link-button comment-delete-link">Delete</button>
+                  </form>
+                {% endif %}
+              </div>
+            </li>
+          {% endif %}
+        {% endfor %}
+        {% if post.comments.count > 10 %}
+          <li class="comment-more">
+            ... and {{ post.comments.count | add:"-10" }} more comments
+          </li>
+        {% endif %}
+      </ul>
+    </div>
+  </section>
+{% endblock %}

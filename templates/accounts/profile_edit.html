@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Edit profile · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <section class="form-card card">
+    <h1>Edit profile</h1>
+
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <ul class="error-list" role="alert">
+          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+
+      {% for field in form %}
+        <div class="form-row">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.name == "avatar" %}
+            {% if profile.avatar %}
+              <img class="avatar avatar--sm" src="{{ profile.avatar.url }}" alt="Current profile photo">
+            {% endif %}
+            <small class="help-text">JPEG, PNG, or WebP, up to 5 MB. Cropped to a 512×512 square.</small>
+          {% endif %}
+          {% for error in field.errors %}
+            <p class="field-error" role="alert">{{ error }}</p>
+          {% endfor %}
+        </div>
+      {% endfor %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn">Save changes</button>
+        <a class="btn btn--secondary" href="{% url 'accounts:profile_detail' username=user.username %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

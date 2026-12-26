@@ -1,0 +1,3 @@
+# Development-only helper: free, self-contained local PostgreSQL server.
+# Open-source (PostgreSQL License); requires no admin rights or cloud account.
+pgserver==0.1.4

@@ -1,0 +1,64 @@
+# SNAPGRAM — Render Blueprint (free-tier web service).
+# Do NOT add a `databases:` block here: Render's free PostgreSQL expires after
+# 30 days and converts to a paid plan. Use a genuinely free external PostgreSQL
+# provider (e.g. Neon / Supabase free tier) or an explicitly approved Render DB.
+#
+# Before deploying, create a free S3-compatible bucket (Cloudflare R2, Backblaze
+# B2, or Supabase Storage) and a free SMTP account, then supply the `sync: false`
+# values in the Render dashboard. Run `python manage.py migrate --noinput` as a
+# one-off Render Shell/Job after the first successful build.
+
+services:
+  - type: web
+    name: snapgram
+    runtime: python
+    plan: free
+    pythonVersion: 3.12
+    buildCommand: python -m pip install --upgrade pip && python -m pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 --access-logfile - --error-logfile -
+    healthCheckPath: /health/
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: config.settings.production
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_CONN_MAX_AGE
+        value: "0"
+      - key: STORAGE_BACKEND
+        value: storages.backends.s3.S3Storage
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_STORAGE_BUCKET_NAME
+        sync: false
+      - key: AWS_S3_ENDPOINT_URL
+        sync: false
+      - key: AWS_S3_REGION_NAME
+        sync: false
+      - key: AWS_QUERYSTRING_AUTH
+        value: "False"
+      - key: EMAIL_BACKEND
+        value: django.core.mail.backends.smtp.EmailBackend
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: EMAIL_USE_TLS
+        value: "True"
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: ENABLE_DJANGO_ADMIN
+        value: "False"

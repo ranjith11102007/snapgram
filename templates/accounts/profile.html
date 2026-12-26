@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title %}{{ profile_user.public_name }} (@{{ profile_user.username }}) · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="profile-layout">
+    <article class="profile-card card">
+      <div class="profile-header">
+        {% if profile.avatar %}
+          <img
+            class="avatar avatar--lg"
+            src="{{ profile.avatar.url }}"
+            alt="Profile photo of {{ profile_user.username }}"
+            width="120"
+            height="120"
+          >
+        {% else %}
+          <div class="avatar avatar--lg avatar--placeholder" aria-label="No profile photo for {{ profile_user.username }}">
+            {{ profile.initials }}
+          </div>
+        {% endif %}
+
+        <div class="profile-identity">
+          <h1>{{ profile.public_name }}</h1>
+          <p class="muted">@{{ profile_user.username }}</p>
+          {% if is_owner %}
+            <div class="profile-actions">
+              <a class="btn" href="{% url 'posts:create' %}">New post</a>
+              <a class="btn btn--secondary" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if profile.bio %}<p class="profile-bio">{{ profile.bio|linebreaksbr }}</p>{% endif %}
+
+      <dl class="profile-meta">
+        {% if profile.location %}
+          <div><dt>Location</dt><dd>{{ profile.location }}</dd></div>
+        {% endif %}
+        {% if profile.website %}
+          <div>
+            <dt>Website</dt>
+            <dd><a href="{{ profile.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ profile.website }}</a></dd>
+          </div>
+        {% endif %}
+        <div><dt>Joined</dt><dd>{{ profile_user.date_joined|date:"F j, Y" }}</dd></div>
+        <div>
+          {% if not is_owner %}
+            {% if following %}
+              <button class="btn btn--secondary follow-button" data-action="unfollow" data-user="{{ profile_user.username }}">
+                Unfollow
+              </button>
+            {% else %}
+              <button class="btn follow-button" data-action="follow" data-user="{{ profile_user.username }}">
+                Follow
+              </button>
+            {% endif %}
+            <span class="muted follow-count">
+              {% if following %}{{ following_count }}{% else %}Followers{% endif %}
+              {% if following %} following{% else %} followers{% endif %}
+            </span>
+          {% endif %}
+        </div>
+      </dl>
+    </article>
+
+    <section class="profile-posts" aria-label="Posts by {{ profile_user.username }}">
+      <h2 class="section-heading">Posts</h2>
+      {% if posts %}
+        <div class="feed-list">
+          {% for post in posts %}
+            {% include "posts/_post_card.html" %}
+          {% endfor %}
+        </div>
+        {% include "core/_pagination.html" %}
+      {% else %}
+        <div class="empty-state card">
+          {% if is_owner %}
+            <p>No posts yet. Share your first photo!</p>
+            <a class="btn" href="{% url 'posts:create' %}">Create a post</a>
+          {% else %}
+            <p>@{{ profile_user.username }} hasn't shared any photos yet.</p>
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if not is_owner %}
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('.follow-button').forEach(function(button) {
+        button.addEventListener('click', function() {
+          var action = this.getAttribute('data-action');
+          var user = this.getAttribute('data-user');
+          var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+          
+          fetch('/u/' + user + '/follow/', {
+            method: 'POST',
+            headers: {
+              'X-CSRFToken': csrfToken,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ action: action })
+          }).then(function(response) {
+            if (response.ok) {
+              return response.json();
+            }
+            return response.json().then(function(err) { throw new Error(err.detail || 'Failed'); });
+          }).then(function(data) {
+            if (data.type === 'follow') {
+              document.querySelector('.follow-count').textContent =
+                data.following_count + ' following';
+              this.classList.remove('follow-button');
+              this.classList.add('btn--secondary');
+              this.setAttribute('data-action', 'unfollow');
+              this.textContent = 'Unfollow';
+            } else if (data.type === 'unfollow') {
+              document.querySelector('.follow-count').textContent =
+                data.following_count + ' following';
+              this.classList.remove('follow-button');
+              this.classList.add('btn--secondary');
+              this.setAttribute('data-action', 'follow');
+              this.textContent = 'Follow';
+            }
+          }).catch(function(error) {
+            console.error('Error:', error);
+          });
+        });
+      });
+    });
+    </script>
+  {% endif %}
+{% endblock %}

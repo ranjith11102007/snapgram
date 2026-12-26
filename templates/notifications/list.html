@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="feed-layout">
+    <div class="feed-intro">
+      <div>
+        <h1>Notifications</h1>
+        <p class="muted">{{ unread_count }} unread</p>
+      </div>
+      {% if unread_count %}
+        <form method="post" action="{% url 'notifications:mark_all_read' %}" class="inline-form">
+          {% csrf_token %}
+          <button type="submit" class="btn btn--secondary">Mark all as read</button>
+        </form>
+      {% endif %}
+    </div>
+
+    {% if notifications %}
+      <ul class="notification-list">
+        {% for item in notifications %}
+          <li
+            class="notification-item {% if item.is_read %}notification-item--read{% else %}notification-item--unread{% endif %}"
+            data-notification-id="{{ item.pk }}"
+            data-read="{% if item.is_read %}true{% else %}false{% endif %}"
+          >
+            <div class="notification-body">
+              <a class="notification-actor" href="{% url 'social:profile_detail' username=item.actor.username %}">
+                {{ item.actor.profile.public_name }}
+              </a>
+              {% if item.notification_type == 'follow' %}
+                started following you.
+              {% elif item.notification_type == 'like' %}
+                liked your post.
+              {% else %}
+                commented on your post.
+              {% endif %}
+              <time class="notification-time muted" datetime="{{ item.created_at|date:'c' }}">
+                {{ item.created_at|date:"M j, Y, g:i a" }}
+              </time>
+            </div>
+            <div class="notification-actions">
+              <a class="notification-link" href="{{ item.target_url }}">
+                {% if item.notification_type == 'follow' %}View profile{% else %}View post{% endif %}
+              </a>
+              {% if not item.is_read %}
+                <form method="post" action="{% url 'notifications:mark_read' pk=item.pk %}" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{{ item.target_url }}">
+                  <button type="submit" class="link-button notification-mark-read">Mark as read</button>
+                </form>
+              {% endif %}
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+      {% include "core/_pagination.html" %}
+    {% else %}
+      <div class="empty-state card">
+        <h2>You're all caught up</h2>
+        <p>Notifications about follows, likes, and comments on your posts will appear here.</p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

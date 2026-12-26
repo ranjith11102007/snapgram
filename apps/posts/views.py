@@ -1,0 +1,184 @@
+"""Post creation, detail, editing, and deletion views."""
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied, ValidationError as DjangoValidationError
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from .forms import PostEditForm, PostForm
+from .models import Post, Comment
+from .services import (
+    delete_post_image,
+    like_post,
+    unlike_post,
+    is_liked,
+    create_comment,
+    edit_comment,
+    delete_comment,
+    get_comment,
+)
+
+
+def _get_owned_post(user, pk):
+    post = get_object_or_404(Post.objects.select_related("author__profile"), pk=pk)
+    if post.author_id != user.pk:
+        raise PermissionDenied("You can only modify your own posts.")
+    return post
+
+
+@login_required
+def post_create(request):
+    if request.method == "POST":
+        form = PostForm(request.POST, request.FILES)
+        if form.is_valid():
+            post = form.save(commit=False)
+            post.author = request.user
+            post.save()
+            messages.success(request, "Your post has been published.")
+            return redirect(post.get_absolute_url())
+    else:
+        form = PostForm()
+
+    return render(request, "posts/post_form.html", {"form": form, "is_edit": False})
+
+
+def post_detail(request, pk):
+    """All posts are public in v1."""
+    post = get_object_or_404(
+        Post.objects.select_related("author__profile")
+        .prefetch_related("likes", "comments"),
+        pk=pk,
+    )
+    is_post_owner = request.user.is_authenticated and request.user.pk == post.author_id
+    user_liked = is_liked(request.user, post) if request.user.is_authenticated else False
+    like_count = post.likes.count()
+    # The shared card partial reads these from the post object so feed, profile,
+    # and detail views all render identical like state.
+    post.user_liked = user_liked
+    post.like_count = like_count
+
+    return render(
+        request,
+        "posts/post_detail.html",
+        {
+            "post": post,
+            "is_post_owner": is_post_owner,
+            "user_liked": user_liked,
+            "like_count": like_count,
+            "comment_count": post.comments.count(),
+        },
+    )
+
+
+@login_required
+@require_POST
+def toggle_like(request, pk):
+    """POST: like or unlike a post.
+
+    Idempotent: clicking like twice is a no-op; same for unlike.
+    Returns JSON with new like count and user state.
+    """
+    post = get_object_or_404(Post, pk=pk)
+    action = request.POST.get("action")
+
+    if action == "unlike" or (action is None and is_liked(request.user, post)):
+        unlike_post(request.user, post)
+        messages.success(request, "You unliked this post.")
+    elif action == "like" or action is None:
+        try:
+            like_post(request.user, post)
+            messages.success(request, "You liked this post.")
+        except ValueError:
+            messages.error(request, "You cannot like your own post.")
+
+    return redirect("posts:detail", pk=pk)
+
+
+@login_required
+@require_POST
+def add_comment(request, pk):
+    """POST: add a comment to a post."""
+    post = get_object_or_404(Post, pk=pk)
+    text = request.POST.get("text", "").strip()
+    try:
+        comment, created = create_comment(request.user, post, text)
+        if created:
+            messages.success(request, "Your comment has been posted.")
+        else:
+            messages.error(request, "Comment cannot be empty.")
+    except DjangoValidationError:
+        messages.error(request, "Comment is too long (max 1000 characters).")
+    return redirect("posts:detail", pk=pk)
+
+
+@login_required
+@require_POST
+def comment_edit(request, pk, comment_id):
+    """POST: edit a comment (own only)."""
+    comment = get_object_or_404(Comment, pk=comment_id, post_id=pk)
+    new_text = request.POST.get("text", "").strip()
+    comment, changed = edit_comment(comment, new_text, request.user)
+    if changed:
+        messages.success(request, "Your comment has been updated.")
+    else:
+        messages.error(request, "Cannot update comment with empty text.")
+
+    return redirect("posts:detail", pk=pk)
+
+
+@login_required
+@require_POST
+def comment_delete(request, pk, comment_id):
+    """POST: delete a comment (own only)."""
+    comment = get_object_or_404(Comment, pk=comment_id, post_id=pk)
+    success = delete_comment(comment, request.user)
+    if success:
+        messages.success(request, "Your comment has been deleted.")
+    else:
+        messages.error(request, "You can only delete your own comments.")
+
+    return redirect("posts:detail", pk=pk)
+
+
+@login_required
+def post_edit(request, pk):
+    post = _get_owned_post(request.user, pk)
+    old_image = post.image if post.image else None
+    old_image_name = old_image.name if old_image else None
+
+    if request.method == "POST":
+        form = PostEditForm(request.POST, request.FILES, instance=post)
+        if form.is_valid():
+            updated_post = form.save()
+            if old_image_name and old_image_name != updated_post.image.name:
+                transaction.on_commit(lambda: delete_post_image(old_image))
+            messages.success(request, "Your post has been updated.")
+            return redirect(updated_post.get_absolute_url())
+    else:
+        form = PostEditForm(instance=post)
+
+    return render(
+        request,
+        "posts/post_form.html",
+        {"form": form, "post": post, "is_edit": True},
+    )
+
+
+@login_required
+def post_delete(request, pk):
+    post = _get_owned_post(request.user, pk)
+
+    if request.method == "POST":
+        image = post.image if post.image else None
+        author_username = post.author.username
+        post.delete()
+        transaction.on_commit(lambda: delete_post_image(image))
+        messages.success(request, "Your post has been deleted.")
+        return redirect(
+            reverse("accounts:profile_detail", kwargs={"username": author_username})
+        )
+
+    return render(request, "posts/post_confirm_delete.html", {"post": post})

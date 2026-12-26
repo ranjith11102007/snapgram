@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Discover people · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="feed-layout">
+    <div class="feed-intro">
+      <div>
+        <h1>Discover people</h1>
+        <p class="muted">Find people by username or display name.</p>
+      </div>
+    </div>
+
+    <form class="card search-form" method="get" action="{% url 'social:user_search' %}" role="search">
+      <label for="user-search-input">Search users</label>
+      <div class="search-form-row">
+        <input
+          id="user-search-input"
+          type="search"
+          name="q"
+          value="{{ query }}"
+          placeholder="Username or display name"
+          maxlength="150"
+          autocomplete="off"
+        >
+        <button type="submit" class="btn">Search</button>
+      </div>
+    </form>
+
+    {% if query %}
+      <p class="muted search-summary">{{ page_obj.paginator.count }} result{{ page_obj.paginator.count|pluralize }} for "{{ query }}"</p>
+      {% if results %}
+        <div class="feed-list search-results">
+          {% for person in results %}
+            <article class="post-card card search-result">
+              <a class="post-avatar-link" href="{% url 'social:profile_detail' username=person.username %}" aria-label="Profile of {{ person.username }}">
+                {% if person.profile.avatar %}
+                  <img
+                    class="avatar avatar--sm"
+                    src="{{ person.profile.avatar.url }}"
+                    alt="Profile photo of {{ person.username }}"
+                    width="44"
+                    height="44"
+                  >
+                {% else %}
+                  <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">
+                    {{ person.profile.initials }}
+                  </div>
+                {% endif %}
+              </a>
+              <div class="post-author-info">
+                <a class="post-author-name" href="{% url 'social:profile_detail' username=person.username %}">
+                  {{ person.profile.public_name }}
+                </a>
+                <span class="muted">@{{ person.username }}</span>
+              </div>
+              <a class="btn btn--secondary search-result-link" href="{% url 'social:profile_detail' username=person.username %}">View profile</a>
+            </article>
+          {% endfor %}
+        </div>
+        {% include "core/_pagination.html" %}
+      {% else %}
+        <div class="empty-state card">
+          <h2>No users found</h2>
+          <p>No accounts match "{{ query }}". Try a different username or display name.</p>
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="empty-state card">
+        <h2>Who would you like to find?</h2>
+        <p>Enter a username or display name above to discover people on SNAPGRAM.</p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

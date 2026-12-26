@@ -1,0 +1,428 @@
+"""Phase 1 tests: registration, authentication, profiles, avatars, password reset."""
+
+import io
+import os
+import re
+import shutil
+import tempfile
+
+from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
+from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+
+from .models import Profile
+
+User = get_user_model()
+PASSWORD = "Str0ng!Pass2026"
+
+
+def make_image_bytes(fmt="PNG", size=(120, 120), color=(40, 80, 160)):
+    buffer = io.BytesIO()
+    Image.new("RGB", size, color).save(buffer, format=fmt)
+    return buffer.getvalue()
+
+
+def make_avatar_upload(name="avatar.png", fmt="PNG", size=(120, 120), content=None):
+    data = content if content is not None else make_image_bytes(fmt, size)
+    return SimpleUploadedFile(name, data, content_type=f"image/{fmt.lower()}")
+
+
+class RegistrationTests(TestCase):
+    def post_registration(self, **overrides):
+        data = {
+            "username": "alice",
+            "email": "Alice@Example.com",
+            "password1": PASSWORD,
+            "password2": PASSWORD,
+        }
+        data.update(overrides)
+        return self.client.post(reverse("accounts:register"), data)
+
+    def test_registration_success_creates_profile_and_logs_in(self):
+        response = self.post_registration()
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
+        user = User.objects.get(username="alice")
+        self.assertEqual(user.email, "alice@example.com")
+        self.assertTrue(user.check_password(PASSWORD))
+        self.assertNotEqual(user.password, PASSWORD)
+        self.assertTrue(user.password.startswith("pbkdf2_"))
+        self.assertTrue(Profile.objects.filter(user=user).exists())
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+        messages = list(get_messages(response.wsgi_request))
+        self.assertTrue(any("Welcome to SNAPGRAM" in str(m) for m in messages))
+
+    def test_registration_requires_all_fields(self):
+        response = self.client.post(reverse("accounts:register"), {})
+        self.assertEqual(response.status_code, 200)
+        form = response.context["form"]
+        for field in ("username", "email", "password1", "password2"):
+            self.assertIn(field, form.errors)
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_registration_rejects_password_mismatch(self):
+        response = self.post_registration(password2="Different!Pass2026")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("password2", response.context["form"].errors)
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_registration_rejects_weak_password(self):
+        response = self.post_registration(password1="123", password2="123")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("password2", response.context["form"].errors)
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_registration_rejects_duplicate_username_case_insensitive(self):
+        User.objects.create_user(username="Alice", email="a@example.com", password=PASSWORD)
+        response = self.post_registration(email="other@example.com")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("username", response.context["form"].errors)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_registration_rejects_duplicate_email_case_insensitive(self):
+        User.objects.create_user(username="bob", email="alice@example.com", password=PASSWORD)
+        response = self.post_registration()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("email", response.context["form"].errors)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_authenticated_user_is_redirected_from_register(self):
+        User.objects.create_user(username="bob", email="bob@example.com", password=PASSWORD)
+        self.client.login(username="bob", password=PASSWORD)
+        response = self.client.get(reverse("accounts:register"))
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
+
+class AuthenticationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="bob", email="bob@example.com", password=PASSWORD
+        )
+
+    def test_login_success(self):
+        response = self.client.post(
+            reverse("accounts:login"),
+            {"username": "bob", "password": PASSWORD},
+        )
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
+
+    def test_login_failure_wrong_password(self):
+        response = self.client.post(
+            reverse("accounts:login"),
+            {"username": "bob", "password": "Wrong!Pass2026"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_login_failure_unknown_user(self):
+        response = self.client.post(
+            reverse("accounts:login"),
+            {"username": "nobody", "password": PASSWORD},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_login_safe_next_redirect(self):
+        response = self.client.post(
+            reverse("accounts:login"),
+            {"username": "bob", "password": PASSWORD, "next": "/profile/edit/"},
+        )
+        self.assertRedirects(response, "/profile/edit/")
+
+    def test_login_rejects_external_next_redirect(self):
+        response = self.client.post(
+            reverse("accounts:login"),
+            {"username": "bob", "password": PASSWORD, "next": "https://evil.example/"},
+        )
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
+
+    def test_logout_requires_post(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("accounts:logout"))
+        self.assertEqual(response.status_code, 405)
+
+    def test_logout_clears_session(self):
+        self.client.force_login(self.user)
+        response = self.client.post(reverse("accounts:logout"))
+        self.assertRedirects(response, reverse("accounts:login"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_logout_requires_csrf_token(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.user)
+        response = csrf_client.post(reverse("accounts:logout"))
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("_auth_user_id", csrf_client.session)
+
+
+class ProfileTests(TestCase):
+    def setUp(self):
+        self.temp_media = tempfile.mkdtemp(prefix="snapgram_test_media_")
+        self.override = override_settings(MEDIA_ROOT=self.temp_media)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.addCleanup(shutil.rmtree, self.temp_media, True)
+
+        self.alice = User.objects.create_user(
+            username="alice", email="alice@example.com", password=PASSWORD
+        )
+        self.bob = User.objects.create_user(
+            username="bob", email="bob@example.com", password=PASSWORD
+        )
+
+    def test_profile_automatically_created_for_each_user(self):
+        self.assertTrue(Profile.objects.filter(user=self.alice).exists())
+        self.assertTrue(Profile.objects.filter(user=self.bob).exists())
+
+    def test_public_profile_is_viewable_while_anonymous(self):
+        profile = self.alice.profile
+        profile.display_name = "Alice Rivera"
+        profile.bio = "Photography and coffee."
+        profile.location = "Chennai"
+        profile.website = "https://example.com"
+        profile.save()
+
+        response = self.client.get(reverse("accounts:profile_detail", args=["alice"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Alice Rivera")
+        self.assertContains(response, "@alice")
+        self.assertContains(response, "Photography and coffee.")
+        self.assertContains(response, "Chennai")
+        self.assertContains(response, "https://example.com")
+        self.assertContains(response, self.alice.date_joined.strftime("%B"))
+        self.assertNotContains(response, "Edit profile")
+
+    def test_profile_shows_initials_without_avatar(self):
+        profile = self.alice.profile
+        profile.display_name = "Alice Rivera"
+        profile.save()
+        response = self.client.get(reverse("accounts:profile_detail", args=["alice"]))
+        self.assertContains(response, "AR")
+
+    def test_profile_detail_returns_404_for_unknown_user(self):
+        response = self.client.get(reverse("accounts:profile_detail", args=["unknown"]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_profile_edit_requires_login(self):
+        response = self.client.get(reverse("accounts:profile_edit"))
+        self.assertRedirects(
+            response, f"{reverse('accounts:login')}?next={reverse('accounts:profile_edit')}"
+        )
+
+    def test_profile_edit_updates_own_profile(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("accounts:profile_edit"),
+            {
+                "display_name": "Alice R.",
+                "bio": "Hello SNAPGRAM!",
+                "website": "https://example.org",
+                "location": "Bengaluru",
+            },
+        )
+        self.assertRedirects(
+            response, reverse("accounts:profile_detail", args=["alice"])
+        )
+        self.alice.profile.refresh_from_db()
+        self.assertEqual(self.alice.profile.display_name, "Alice R.")
+        self.assertEqual(self.alice.profile.bio, "Hello SNAPGRAM!")
+        self.assertEqual(self.alice.profile.website, "https://example.org")
+        self.assertEqual(self.alice.profile.location, "Bengaluru")
+
+    def test_profile_edit_cannot_modify_another_users_profile(self):
+        self.client.force_login(self.bob)
+        response = self.client.post(
+            reverse("accounts:profile_edit"),
+            {
+                "user": self.alice.pk,
+                "display_name": "Bob's name",
+                "bio": "Bob's bio",
+                "website": "",
+                "location": "",
+            },
+        )
+        self.assertRedirects(response, reverse("accounts:profile_detail", args=["bob"]))
+        self.alice.profile.refresh_from_db()
+        self.bob.profile.refresh_from_db()
+        self.assertEqual(self.alice.profile.display_name, "")
+        self.assertEqual(self.alice.profile.bio, "")
+        self.assertEqual(self.bob.profile.user_id, self.bob.pk)
+        self.assertEqual(self.bob.profile.display_name, "Bob's name")
+
+    def test_profile_edit_accepts_valid_avatar_and_processes_it(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("accounts:profile_edit"),
+            {
+                "display_name": "",
+                "bio": "",
+                "website": "",
+                "location": "",
+                "avatar": make_avatar_upload("my photo.PNG", "PNG", (800, 400)),
+            },
+        )
+        self.assertRedirects(
+            response, reverse("accounts:profile_detail", args=["alice"])
+        )
+        self.alice.profile.refresh_from_db()
+        self.assertTrue(self.alice.profile.avatar.name.startswith("avatars/"))
+        self.assertTrue(self.alice.profile.avatar.name.endswith(".webp"))
+        self.assertNotIn("my photo", self.alice.profile.avatar.name)
+
+        with Image.open(self.alice.profile.avatar.path) as stored:
+            self.assertEqual(stored.format, "WEBP")
+            self.assertEqual(stored.size, (512, 512))
+            self.assertEqual(stored.info.get("exif"), None)
+
+        detail = self.client.get(reverse("accounts:profile_detail", args=["alice"]))
+        self.assertContains(detail, self.alice.profile.avatar.url)
+
+    def test_replacing_avatar_deletes_previous_file(self):
+        self.client.force_login(self.alice)
+        data = {"display_name": "", "bio": "", "website": "", "location": ""}
+        self.client.post(
+            reverse("accounts:profile_edit"),
+            {**data, "avatar": make_avatar_upload("first.png")},
+        )
+        self.alice.profile.refresh_from_db()
+        first_path = self.alice.profile.avatar.path
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(
+                reverse("accounts:profile_edit"),
+                {**data, "avatar": make_avatar_upload("second.png", "JPEG")},
+            )
+        self.alice.profile.refresh_from_db()
+        self.assertFalse(os.path.exists(first_path))
+        self.assertTrue(os.path.exists(self.alice.profile.avatar.path))
+
+    def test_clearing_avatar_removes_file(self):
+        self.client.force_login(self.alice)
+        data = {"display_name": "", "bio": "", "website": "", "location": ""}
+        self.client.post(
+            reverse("accounts:profile_edit"),
+            {**data, "avatar": make_avatar_upload("first.png")},
+        )
+        self.alice.profile.refresh_from_db()
+        first_path = self.alice.profile.avatar.path
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(
+                reverse("accounts:profile_edit"), {**data, "avatar-clear": "on"}
+            )
+        self.alice.profile.refresh_from_db()
+        self.assertFalse(self.alice.profile.avatar)
+        self.assertFalse(os.path.exists(first_path))
+
+    def test_avatar_rejects_unsupported_format(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("accounts:profile_edit"),
+            {
+                "display_name": "",
+                "bio": "",
+                "website": "",
+                "location": "",
+                "avatar": make_avatar_upload("animation.gif", "GIF"),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("avatar", response.context["form"].errors)
+        self.assertFalse(self.alice.profile.avatar)
+
+    def test_avatar_rejects_corrupt_file_with_image_extension(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("accounts:profile_edit"),
+            {
+                "display_name": "",
+                "bio": "",
+                "website": "",
+                "location": "",
+                "avatar": make_avatar_upload(
+                    "fake.png", content=b"<svg onload='alert(1)'></svg>"
+                ),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("avatar", response.context["form"].errors)
+        self.assertFalse(self.alice.profile.avatar)
+
+    def test_avatar_rejects_file_over_five_megabytes(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("accounts:profile_edit"),
+            {
+                "display_name": "",
+                "bio": "",
+                "website": "",
+                "location": "",
+                "avatar": make_avatar_upload(
+                    "huge.png", content=b"x" * (5 * 1024 * 1024 + 1)
+                ),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("5 MB", str(response.context["form"].errors["avatar"]))
+        self.assertFalse(self.alice.profile.avatar)
+
+    def test_avatar_rejects_excessive_dimensions(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("accounts:profile_edit"),
+            {
+                "display_name": "",
+                "bio": "",
+                "website": "",
+                "location": "",
+                "avatar": make_avatar_upload("wide.png", "PNG", (6001, 100)),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("dimensions", str(response.context["form"].errors["avatar"]))
+        self.assertFalse(self.alice.profile.avatar)
+
+    def test_user_content_is_escaped_in_profile_template(self):
+        profile = self.alice.profile
+        profile.bio = "<script>alert('xss')</script>"
+        profile.display_name = "<b>Alice</b>"
+        profile.save()
+        response = self.client.get(reverse("accounts:profile_detail", args=["alice"]))
+        self.assertContains(response, "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;")
+        self.assertNotContains(response, "<script>alert('xss')</script>")
+        self.assertNotContains(response, "<b>Alice</b>")
+
+
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="carol", email="carol@example.com", password=PASSWORD
+        )
+
+    def test_password_reset_flow(self):
+        response = self.client.post(
+            reverse("accounts:password_reset"), {"email": "carol@example.com"}
+        )
+        self.assertRedirects(response, reverse("accounts:password_reset_done"))
+        self.assertEqual(len(mail.outbox), 1)
+
+        match = re.search(r"http://testserver\S*/accounts/password-reset/\S+/", mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        confirm_response = self.client.get(match.group(0), follow=True)
+        self.assertEqual(confirm_response.status_code, 200)
+
+        new_password = "N3w!SecurePassword2026"
+        reset_response = self.client.post(
+            confirm_response.request["PATH_INFO"],
+            {"new_password1": new_password, "new_password2": new_password},
+        )
+        self.assertRedirects(reset_response, reverse("accounts:password_reset_complete"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(new_password))

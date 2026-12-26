@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Delete post · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <section class="form-card card">
+    <h1>Delete this post?</h1>
+    <p class="muted">This permanently removes the photo and caption. This action cannot be undone.</p>
+
+    <img class="post-preview" src="{{ post.image.url }}" alt="Photo in the post being deleted">
+    {% if post.caption %}<p class="post-caption">{{ post.caption|linebreaksbr }}</p>{% endif %}
+
+    <form method="post" class="form-actions">
+      {% csrf_token %}
+      <button type="submit" class="btn btn--danger">Yes, delete post</button>
+      <a class="btn btn--secondary" href="{% url 'posts:detail' pk=post.pk %}">Cancel</a>
+    </form>
+  </section>
+{% endblock %}
