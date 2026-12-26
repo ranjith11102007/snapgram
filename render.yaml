@@ -66,4 +66,4 @@ services:
       - key: DEFAULT_FROM_EMAIL
         sync: false
       - key: ENABLE_DJANGO_ADMIN
-        value: "False"
+        sync: false
