@@ -751,9 +751,15 @@ class SavedPostTests(PostTestCase):
         self.assertFalse(other_post.user_saved)
 
         self.client.logout()
-        anon = self.client.get(reverse("core:home"))
-        self.assertNotContains(anon, "Remove from saved posts")
-        self.assertNotContains(anon, "Save post")
+        anonymous = self.client.get(reverse("core:home"))
+        self.assertRedirects(
+            anonymous,
+            reverse("core:landing"),
+            fetch_redirect_response=False,
+        )
+        landing = self.client.get(reverse("core:home"), follow=True)
+        self.assertNotContains(landing, "Remove from saved posts")
+        self.assertNotContains(landing, "Save post")
 
     def test_owner_profile_saved_tab_and_non_owner_privacy(self):
         SavedPost.objects.create(user=self.alice, post=self.alice_post)

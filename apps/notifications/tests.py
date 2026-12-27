@@ -212,8 +212,14 @@ class NotificationInterfaceTests(NotificationTestCase):
         response = self.client.get(reverse("core:home"))
         self.assertContains(response, 'aria-label="Unread notifications">3<')
         self.client.logout()
-        response = self.client.get(reverse("core:home"))
-        self.assertNotContains(response, "Unread notifications")
+        anonymous = self.client.get(reverse("core:home"))
+        self.assertRedirects(
+            anonymous,
+            reverse("core:landing"),
+            fetch_redirect_response=False,
+        )
+        landing = self.client.get(reverse("core:home"), follow=True)
+        self.assertNotContains(landing, "Unread notifications")
 
     def test_mark_individual_notification_as_read(self):
         notification = self.notifications[0]

@@ -231,6 +231,7 @@ class StoryViewTests(StoryBaseTestCase):
     def test_home_feed_strip_shows_only_real_active_stories(self):
         story = self.make_story(self.alice)
         self.make_story(self.bob, hours_ago=25)
+        self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"))
         self.assertContains(response, 'class="stories-strip"')
         self.assertContains(response, reverse("stories:view", args=[story.pk]))

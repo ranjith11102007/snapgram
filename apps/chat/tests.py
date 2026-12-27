@@ -265,8 +265,14 @@ class ChatDrawerTests(ChatBaseTestCase):
     def test_home_renders_drawer_launcher_only_for_authenticated_users(self):
         home = reverse("core:home")
         anon = self.client.get(home)
-        self.assertNotContains(anon, "data-messages-launcher")
-        self.assertNotContains(anon, "data-messages-drawer")
+        self.assertRedirects(
+            anon,
+            reverse("core:landing"),
+            fetch_redirect_response=False,
+        )
+        landing = self.client.get(home, follow=True)
+        self.assertNotContains(landing, "data-messages-launcher")
+        self.assertNotContains(landing, "data-messages-drawer")
 
         self.client.force_login(self.alice)
         authed = self.client.get(home)

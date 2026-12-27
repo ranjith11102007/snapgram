@@ -1,4 +1,4 @@
-"""Shared infrastructure views and the public home feed."""
+"""Shared infrastructure views and the signed-in home feed."""
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -38,28 +38,28 @@ def landing_page(request):
 
 
 def home_feed(request):
-    """All public posts, newest first, paginated, with flat query counts."""
+    """Signed-in home feed; anonymous visitors are sent to the landing page."""
+    if not request.user.is_authenticated:
+        return redirect("core:landing")
     posts = (
         Post.objects.select_related("author__profile")
         .annotate(like_count=Count("likes"))
-        .order_by("-created_at", "-pk")
-    )
-    if request.user.is_authenticated:
-        posts = posts.annotate(
+        .annotate(
             user_saved=Exists(
                 SavedPost.objects.filter(
                     user=request.user, post_id=OuterRef("pk")
                 )
             )
         )
+        .order_by("-created_at", "-pk")
+    )
     page_obj = paginate(request, posts)
     context = {
         "page_obj": page_obj,
         "posts": attach_like_state(page_obj.object_list, request.user),
         "story_authors": story_authors_for(request.user),
+        "suggested_users": _suggested_users(request.user),
     }
-    if request.user.is_authenticated:
-        context["suggested_users"] = _suggested_users(request.user)
     return render(request, "core/home.html", context)
 
 

@@ -54,21 +54,25 @@ class FeedTestCase(TestCase):
 
 
 class HomeFeedTests(FeedTestCase):
-    def test_home_loads_for_anonymous_and_authenticated(self):
-        for authenticated in (False, True):
-            if authenticated:
-                self.client.force_login(self.alice)
-            else:
-                self.client.logout()
-            response = self.client.get(reverse("core:home"))
-            self.assertEqual(response.status_code, 200)
-            self.assertContains(response, "Latest photos")
-            self.assertContains(response, reverse("core:home"))
+    def test_home_loads_for_authenticated_and_redirects_anonymous(self):
+        anonymous = self.client.get(reverse("core:home"))
+        self.assertRedirects(
+            anonymous,
+            reverse("core:landing"),
+            fetch_redirect_response=False,
+        )
+
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("core:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Latest photos")
+        self.assertContains(response, reverse("core:home"))
 
     def test_posts_from_all_users_newest_first(self):
         first = self.make_post(self.alice, "First photo")
         second = self.make_post(self.bob, "Second photo")
         third = self.make_post(self.alice, "Third photo")
+        self.client.force_login(self.alice)
 
         response = self.client.get(reverse("core:home"))
         self.assertEqual(response.status_code, 200)
@@ -83,6 +87,7 @@ class HomeFeedTests(FeedTestCase):
 
     def test_author_and_post_links(self):
         post = self.make_post(self.alice, "Linked photo")
+        self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"))
         profile_url = reverse("accounts:profile_detail", args=["alice"])
         detail_url = post.get_absolute_url()
@@ -94,6 +99,7 @@ class HomeFeedTests(FeedTestCase):
     def test_pagination_shows_ten_per_page(self):
         posts = [self.make_post(self.alice, f"Post {i}") for i in range(12)]
         expected_newest_first = list(reversed(posts))
+        self.client.force_login(self.alice)
 
         page1 = self.client.get(reverse("core:home"))
         self.assertEqual(page1.status_code, 200)
@@ -112,6 +118,7 @@ class HomeFeedTests(FeedTestCase):
 
     def test_invalid_page_numbers_fall_back_gracefully(self):
         self.make_post(self.alice, "Only photo")
+        self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"), {"page": "not-a-number"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].number, 1)
@@ -120,12 +127,13 @@ class HomeFeedTests(FeedTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].number, 1)
 
-    def test_empty_feed_for_anonymous_visitor(self):
+    def test_anonymous_visitor_does_not_see_empty_feed(self):
         response = self.client.get(reverse("core:home"))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Welcome to SNAPGRAM")
-        self.assertContains(response, reverse("accounts:register"))
-        self.assertContains(response, reverse("accounts:login"))
+        self.assertRedirects(
+            response,
+            reverse("core:landing"),
+            fetch_redirect_response=False,
+        )
 
     def test_empty_feed_invites_authenticated_user_to_create_first_post(self):
         self.client.force_login(self.alice)
@@ -135,24 +143,20 @@ class HomeFeedTests(FeedTestCase):
         self.assertContains(response, reverse("posts:create"))
 
     def test_query_count_is_flat_as_posts_grow(self):
-        def count_queries(num_posts, login=False):
+        self.client.force_login(self.alice)
+
+        def count_queries(num_posts):
             for i in range(num_posts):
                 self.make_post(self.alice, f"Query post {i}")
-            if login:
-                self.client.force_login(self.alice)
-            else:
-                self.client.logout()
-            # Constant queries beyond the two feed queries: active stories
-            # (all visitors), plus the unread notification count, unread chat
-            # count, unseen-story nav badge, liked IDs, viewer profile, and
-            # bounded suggested users (authenticated visitors). None scale
-            # with the number of posts.
-            with self.assertNumQueries(11 if login else 3) as ctx:
+            # Constant queries beyond the two feed queries: active stories,
+            # plus the unread notification count, unread chat count,
+            # unseen-story nav badge, liked IDs, viewer profile, and bounded
+            # suggested users. None scale with the number of posts.
+            with self.assertNumQueries(11) as ctx:
                 self.client.get(reverse("core:home"))
             return len(ctx.captured_queries)
 
         self.assertEqual(count_queries(2), count_queries(15))
-        self.assertEqual(count_queries(2, login=True), count_queries(15, login=True))
 
     def test_health_check_preserved(self):
         response = self.client.get(reverse("core:health"))
@@ -167,11 +171,12 @@ class HomeFeedTests(FeedTestCase):
         self.assertContains(response, '<span class="like-count small-count">1</span>')
         self.assertContains(response, 'data-action="unlike"')
 
-        self.client.logout()
-        anon_response = self.client.get(reverse("core:home"))
+        self.client.force_login(self.alice)
+        viewer_response = self.client.get(reverse("core:home"))
         self.assertContains(
-            anon_response, '<span class="like-count small-count">1</span>'
+            viewer_response, '<span class="like-count small-count">1</span>'
         )
+        self.assertContains(viewer_response, 'data-action="like"')
 
 
 class ProfileCollectionAndNavigationTests(FeedTestCase):
@@ -200,6 +205,7 @@ class ProfileCollectionAndNavigationTests(FeedTestCase):
         )
 
     def test_navigation_home_link_points_to_root(self):
+        self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"))
         self.assertContains(response, '<a href="/">Home</a>')
         self.assertContains(response, '<a class="brand" href="/">SNAPGRAM</a>')
@@ -480,7 +486,9 @@ class Phase7SecurityCoverageTests(FeedTestCase):
             SECURE_REFERRER_POLICY="same-origin",
             X_FRAME_OPTIONS="DENY",
         ):
+            self.client.force_login(self.alice)
             response = self.client.get(reverse("core:home"))
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response["Referrer-Policy"], "same-origin")
         self.assertEqual(response["X-Frame-Options"], "DENY")
@@ -516,6 +524,7 @@ class Phase7SecurityCoverageTests(FeedTestCase):
 
 class AppShellLayoutTests(FeedTestCase):
     def test_left_sidebar_and_bottom_nav_present_on_home(self):
+        self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"))
         self.assertContains(response, 'class="app-sidebar"')
         self.assertContains(response, 'class="mobile-bottom-nav"')
@@ -535,12 +544,19 @@ class AppShellLayoutTests(FeedTestCase):
         response = self.client.get(reverse("core:home"))
         self.assertEqual(list(response.context["suggested_users"]), [])
 
-    def test_anonymous_home_does_not_show_suggestions(self):
+    def test_anonymous_home_redirects_to_landing(self):
         response = self.client.get(reverse("core:home"))
-        self.assertNotContains(response, "Suggested for you")
-        self.assertContains(response, "A brighter way to share")
+        self.assertRedirects(
+            response,
+            reverse("core:landing"),
+            fetch_redirect_response=False,
+        )
+        landing = self.client.get(reverse("core:home"), follow=True)
+        self.assertTemplateUsed(landing, "core/landing.html")
+        self.assertContains(landing, "Your moments.")
 
     def test_stories_strip_has_no_placeholder_content(self):
+        self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"))
         self.assertEqual(response.context["story_authors"], [])
         self.assertNotContains(response, 'class="stories-strip"')
@@ -636,11 +652,16 @@ class LandingPageTests(TestCase):
         self.assertContains(followed, "Latest photos")
         self.assertNotContains(followed, "Your moments.")
 
-    def test_root_still_renders_the_feed_for_both_visitor_states(self):
+    def test_root_sends_anonymous_visitors_to_landing_and_shows_feed_when_signed_in(self):
         anonymous = self.client.get(reverse("core:home"))
-        self.assertEqual(anonymous.status_code, 200)
-        self.assertContains(anonymous, "Latest photos")
-        self.assertNotContains(anonymous, "Your moments.")
+        self.assertRedirects(
+            anonymous,
+            reverse("core:landing"),
+            fetch_redirect_response=False,
+        )
+        followed = self.client.get(reverse("core:home"), follow=True)
+        self.assertTemplateUsed(followed, "core/landing.html")
+        self.assertContains(followed, "Your moments.")
 
         user = User.objects.create_user(
             username="feeduser",
@@ -650,5 +671,6 @@ class LandingPageTests(TestCase):
         self.client.force_login(user)
         authenticated = self.client.get(reverse("core:home"))
         self.assertEqual(authenticated.status_code, 200)
+        self.assertTemplateUsed(authenticated, "core/home.html")
         self.assertContains(authenticated, "Latest photos")
         self.assertNotContains(authenticated, "Your moments.")
