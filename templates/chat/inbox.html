@@ -6,6 +6,7 @@
   <div class="chat-layout">
     <div class="feed-intro">
       <div>
+        <p class="eyebrow">Direct messages</p>
         <h1>Chat</h1>
         <p class="muted">Direct messages with people on SNAPGRAM.</p>
       </div>
@@ -63,7 +64,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <div class="empty-state">
+        <div class="empty-state chat-empty-state">
           <h3>No conversations yet</h3>
           <p>Enter a username above or pick someone below to send your first message.</p>
         </div>
@@ -98,7 +99,7 @@
           {% endfor %}
         </ul>
       {% else %}
-        <div class="empty-state">
+        <div class="empty-state chat-empty-state">
           <p>Follow people to see them here, or start a chat by username above.</p>
         </div>
       {% endif %}

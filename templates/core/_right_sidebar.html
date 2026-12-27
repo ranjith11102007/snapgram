@@ -33,7 +33,7 @@
                 <a class="post-author-name" href="{% url 'social:profile_detail' username=person.username %}">{{ person.username }}</a>
                 <span class="muted">{{ person.profile.public_name }}</span>
               </div>
-              <a class="btn btn--secondary btn--sm" href="{% url 'social:profile_detail' username=person.username %}">View</a>
+              <a class="btn btn--secondary btn--sm suggestion-view" href="{% url 'social:profile_detail' username=person.username %}">View</a>
             </li>
           {% endfor %}
         </ul>
@@ -44,9 +44,9 @@
 {% else %}
   <section class="card sidebar-stack-card" aria-label="About SNAPGRAM">
     <div class="auth-badge">SNAPGRAM</div>
-    <h2 style="margin-top: 0.85rem;">A brighter way to share</h2>
-    <p class="muted">Discover new perspectives, follow people you care about, and keep your favorite moments in one place.</p>
-    <div class="form-actions" style="margin-top: 1rem;">
+    <h2 class="sidebar-promo-title">A brighter way to share</h2>
+    <p class="muted sidebar-promo-copy">Discover new perspectives, follow people you care about, and keep your favorite moments in one place.</p>
+    <div class="sidebar-promo-actions">
       <a class="btn btn--secondary btn--sm" href="{% url 'social:user_search' %}">Discover people</a>
       <a class="btn btn--sm" href="{% url 'accounts:register' %}">Join now</a>
     </div>

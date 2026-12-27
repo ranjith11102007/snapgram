@@ -4,6 +4,7 @@
 
 {% block content %}
   <section class="form-card card">
+    <p class="eyebrow">{% if is_edit %}Refine your work{% else %}New in the gallery{% endif %}</p>
     <h1>{% if is_edit %}Edit post{% else %}Create a post{% endif %}</h1>
     <p class="muted">{% if is_edit %}Update your photo or caption.{% else %}Share a photo with everyone on SNAPGRAM.{% endif %}</p>
 

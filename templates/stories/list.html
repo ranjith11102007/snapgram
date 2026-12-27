@@ -6,6 +6,7 @@
   <div class="stories-page">
     <div class="feed-intro">
       <div>
+        <p class="eyebrow">24-hour moments</p>
         <h1>Stories</h1>
         <p class="muted">Moments from people on SNAPGRAM — gone after 24 hours.</p>
       </div>
@@ -22,6 +23,9 @@
       </section>
     {% else %}
       <div class="empty-state card">
+        <span class="empty-ornament" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+        </span>
         <h2>No active stories</h2>
         <p>Stories shared by people on SNAPGRAM appear here for 24 hours.</p>
         <a class="btn" href="{% url 'stories:create' %}">Share your first story</a>
