@@ -3,7 +3,7 @@
 from decouple import config as env
 
 from .base import *  # noqa: F403, F401
-from .storage import resolve_storage_backend
+from config.storage import resolve_storage_backend
 
 DEBUG = False
 ALLOWED_HOSTS = [
