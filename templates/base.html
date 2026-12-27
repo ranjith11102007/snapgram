@@ -15,6 +15,10 @@
           var theme = saved === "light" || saved === "dark"
             ? saved
             : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          var meta = document.getElementById("theme-color-meta");
+          if (meta) {
+            meta.setAttribute("content", theme === "dark" ? "#000000" : "#faf9f7");
+          }
           document.documentElement.setAttribute("data-theme", theme);
         } catch (error) {
           document.documentElement.setAttribute("data-theme", "light");

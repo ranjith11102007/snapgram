@@ -31,7 +31,7 @@
     var label = next === "dark" ? "Dark mode" : "Light mode";
     var meta = document.getElementById("theme-color-meta");
     if (meta) {
-      meta.setAttribute("content", theme === "dark" ? "#0a0a0c" : "#faf9f7");
+      meta.setAttribute("content", theme === "dark" ? "#000000" : "#faf9f7");
     }
     document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
       button.setAttribute("aria-label", "Switch to " + next + " theme");

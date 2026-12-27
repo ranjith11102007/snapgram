@@ -39,7 +39,7 @@
             </span>
             <div class="notification-content">
               <div class="notification-body">
-                <a class="notification-actor" href="{% url 'social:profile_detail' username=item.actor.username %}">
+                <a class="notification-actor" href="{% url 'accounts:profile_detail' username=item.actor.username %}">
                   {{ item.actor.profile.public_name }}
                 </a>
                 {% if item.notification_type == 'follow' %}

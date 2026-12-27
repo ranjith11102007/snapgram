@@ -41,33 +41,33 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0a0c;
-  --background: #0a0a0c;
-  --surface: #141418;
-  --surface-2: #1c1c22;
-  --surface-3: #26262d;
-  --surface-hover: #202027;
-  --text: #f5efe6;
-  --text-2: #a7a199;
-  --text-3: #77716a;
-  --border: rgba(245, 239, 230, 0.16);
-  --border-soft: rgba(245, 239, 230, 0.08);
-  --accent: #ff6b6b;
-  --accent-2: #ffb347;
-  --accent-text: #ff9b8d;
-  --accent-soft: rgba(255, 107, 107, 0.14);
-  --gradient: linear-gradient(135deg, #ff576d 0%, #ff7e62 45%, #ffb347 100%);
-  --gradient-soft: linear-gradient(135deg, rgba(255, 87, 109, 0.18), rgba(255, 179, 71, 0.13));
-  --teal: #45b8ac;
-  --blue: #4db5ff;
-  --danger: #ff6b6b;
-  --danger-soft: rgba(255, 107, 107, 0.14);
-  --success-bg: rgba(69, 184, 172, 0.14);
-  --success-text: #7ed9ce;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.5);
-  --overlay: rgba(0, 0, 0, 0.7);
+  --bg: #000000;
+  --background: #000000;
+  --surface: #16181c;
+  --surface-2: #1d1f23;
+  --surface-3: #2f3336;
+  --surface-hover: #1d1f23;
+  --text: #e7e9ea;
+  --text-2: #8b98a5;
+  --text-3: #71767b;
+  --border: #2f3336;
+  --border-soft: #1d1f23;
+  --accent: #1d9bf0;
+  --accent-2: #6cc0f7;
+  --accent-text: #4db5ff;
+  --accent-soft: rgba(29, 155, 240, 0.14);
+  --gradient: linear-gradient(135deg, #1d9bf0 0%, #3b82f6 48%, #0ea5e9 100%);
+  --gradient-soft: linear-gradient(135deg, rgba(29, 155, 240, 0.22), rgba(14, 165, 233, 0.12));
+  --teal: #1d9bf0;
+  --blue: #1d9bf0;
+  --danger: #f91880;
+  --danger-soft: rgba(249, 24, 128, 0.14);
+  --success-bg: rgba(29, 155, 240, 0.14);
+  --success-text: #6cc0f7;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.6);
+  --overlay: rgba(0, 0, 0, 0.75);
 }
 
 /* --------------------------------------------------------------------------
@@ -1395,7 +1395,20 @@ body.page-people .app-content-grid {
 }
 
 :root[data-theme="dark"] .post-card::after {
-  background: radial-gradient(260px circle at var(--spot-x, -999px) var(--spot-y, -999px), rgba(255, 179, 71, 0.08), transparent 58%);
+  background: radial-gradient(260px circle at var(--spot-x, -999px) var(--spot-y, -999px), rgba(29, 155, 240, 0.1), transparent 58%);
+}
+
+:root[data-theme="dark"] .brand-mark {
+  box-shadow: 0 6px 18px rgba(29, 155, 240, 0.32);
+}
+
+:root[data-theme="dark"] .mobile-tab--create > svg {
+  box-shadow: 0 5px 16px rgba(29, 155, 240, 0.34);
+}
+
+:root[data-theme="dark"] .auth-visual {
+  background: linear-gradient(150deg, #0b1220 0%, #0b3b66 48%, #1d9bf0 100%);
+  color: #e7e9ea;
 }
 
 .post-card:hover::after {
@@ -2934,7 +2947,8 @@ a.stat:hover .stat-label {
 }
 
 :root[data-theme="dark"] .notification-icon--comment {
-  color: var(--accent-2);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .notification-content {

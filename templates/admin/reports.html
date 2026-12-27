@@ -1,0 +1,74 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .reports-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .report-card {
+      background: var(--body-bg);
+      border: 1px solid var(--hairline-color);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .report-card h3 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+    }
+    .report-count {
+      font-size: 1.7rem;
+      font-weight: 700;
+      line-height: 1.2;
+      margin: 6px 0;
+      color: var(--link-fg);
+    }
+    .report-detail {
+      color: var(--body-quiet-color);
+      margin: 0 0 10px;
+    }
+    .report-card .button {
+      display: inline-block;
+      padding: 6px 10px;
+    }
+  </style>
+{% endblock %}
+
+{% block breadcrumbs %}
+  <div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+    &rsaquo; {% translate 'Reports' %}
+  </div>
+{% endblock %}
+
+{% block content %}
+  <div id="content-main">
+    <div class="module">
+      <h2>Reports &amp; CSV exports</h2>
+      <p>
+        Read-only SNAPGRAM summaries available to staff users. CSV exports
+        never include password hashes or private chat message text.
+      </p>
+    </div>
+
+    <div class="reports-grid">
+      {% for report in reports %}
+        <section class="report-card" id="report-{{ report.key }}">
+          <h3>{{ report.title }}</h3>
+          <p class="report-count">{{ report.count }}</p>
+          <p class="report-detail">{{ report.detail }}</p>
+          <p class="report-detail">{{ report.description }}</p>
+          <a class="button" href="{% url 'admin:report_export' report.key %}">
+            Download {{ report.filename }}
+          </a>
+        </section>
+      {% empty %}
+        <p>No reports are configured.</p>
+      {% endfor %}
+    </div>
+  </div>
+{% endblock %}

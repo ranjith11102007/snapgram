@@ -3,6 +3,7 @@
 from decouple import config as env
 
 from .base import *  # noqa: F403, F401
+from .storage import resolve_storage_backend
 
 DEBUG = False
 ALLOWED_HOSTS = [
@@ -20,9 +21,11 @@ MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 STORAGES = {
     "default": {
-        "BACKEND": env(
-            "STORAGE_BACKEND",
-            default="django.core.files.storage.FileSystemStorage",
+        "BACKEND": resolve_storage_backend(
+            env(
+                "STORAGE_BACKEND",
+                default="django.core.files.storage.FileSystemStorage",
+            )
         )
     },
     "staticfiles": {

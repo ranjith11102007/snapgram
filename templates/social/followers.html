@@ -33,7 +33,7 @@
               </div>
             {% endif %}
             <div class="person-info">
-              <a class="post-author-name" href="{% url 'social:profile_detail' username=followed.username %}">
+              <a class="post-author-name" href="{% url 'accounts:profile_detail' username=followed.username %}">
                 {{ followed.profile.public_name }}
               </a>
               <span class="muted">@{{ followed.username }}</span>

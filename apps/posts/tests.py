@@ -12,6 +12,8 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
+from apps.notifications.models import Notification
+
 from .models import Post, Comment, PostLike
 
 User = get_user_model()
@@ -454,15 +456,36 @@ class PostDisplayTests(PostTestCase):
         self.assertEqual(PostLike.objects.filter(user=self.bob, post=self.post).count(), 1)
         self.assertEqual(self.post.likes.count(), 1)
 
-    def test_self_like_prevented(self):
-        """Users cannot like their own posts."""
+    def test_self_like_allowed_and_never_self_notifies(self):
+        """Users can like and unlike their own posts like any other post."""
         self.client.force_login(self.alice)
         response = self.client.post(
             reverse("posts:toggle_like", args=[self.post.pk]),
         )
-        self.assertEqual(response.status_code, 302)  # Redirects back
-        # No like should exist for self-like
-        self.assertEqual(PostLike.objects.filter(user=self.alice, post=self.post).count(), 0)
+        self.assertRedirects(
+            response, self.post.get_absolute_url(), fetch_redirect_response=False
+        )
+        self.assertEqual(
+            PostLike.objects.filter(user=self.alice, post=self.post).count(), 1
+        )
+        self.assertEqual(self.post.likes.count(), 1)
+        self.assertFalse(
+            Notification.objects.filter(
+                recipient=self.alice,
+                actor=self.alice,
+                notification_type=Notification.Type.LIKE,
+            ).exists()
+        )
+
+        response = self.client.post(
+            reverse("posts:toggle_like", args=[self.post.pk]),
+        )
+        self.assertRedirects(
+            response, self.post.get_absolute_url(), fetch_redirect_response=False
+        )
+        self.assertFalse(
+            PostLike.objects.filter(user=self.alice, post=self.post).exists()
+        )
         self.assertEqual(self.post.likes.count(), 0)
 
     def test_comment_requires_authentication(self):

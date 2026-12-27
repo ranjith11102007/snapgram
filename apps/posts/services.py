@@ -42,11 +42,9 @@ from apps.posts.models import PostLike
 def like_post(user, post):
     """Create a like if one does not already exist.
 
-    Returns (PostLike object, bool created).
-    Raises ValueError if user tries to like their own post.
+    Returns (PostLike object, bool created). Users may like their own posts;
+    self-likes count normally but never create a self-notification.
     """
-    if user == post.author:
-        raise ValueError("You cannot like your own post.")
     like, created = PostLike.objects.get_or_create(user=user, post=post)
     if created:
         notify_like(user, post)

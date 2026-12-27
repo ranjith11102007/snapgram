@@ -525,7 +525,7 @@ class AppShellLayoutTests(FeedTestCase):
         self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"))
         self.assertContains(response, "Suggested for you")
-        self.assertContains(response, reverse("social:profile_detail", args=["bob"]))
+        self.assertContains(response, reverse("accounts:profile_detail", args=["bob"]))
         self.assertEqual(
             [u.pk for u in response.context["suggested_users"]], [self.bob.pk]
         )

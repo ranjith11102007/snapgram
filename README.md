@@ -77,7 +77,7 @@ python manage.py test
 python manage.py check --settings=config.settings.production --deploy
 ```
 
-Visit `http://127.0.0.1:8000/health/` — a `{"status": "ok"}` JSON response confirms the app and PostgreSQL connection are working. The Django admin is available at `/django-admin/` once a superuser is created (no accounts or demo data are pre-created).
+Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confirms the app and PostgreSQL connection are working. The Django admin is available at `/django-admin/` once a superuser is created (no accounts or demo data are pre-created), with SNAPGRAM models, user/group management, and a staff-only Reports section with CSV exports.
 
 ## Phase 1 features (local inspection)
 
@@ -139,7 +139,7 @@ Visit `http://127.0.0.1:8000/health/` — a `{"status": "ok"}` JSON response con
 | Add a comment | `/posts/<id>/comment/` (POST + CSRF) | Authenticated |
 | Edit / delete a comment | `/posts/<id>/comment/<comment_id>/edit/`, `/delete/` (POST + CSRF) | Comment author only |
 
-- Likes are idempotent and unique per `(user, post)`; users cannot like their own posts.
+- Likes are idempotent and unique per `(user, post)`; users can like their own posts (no self-notification is created).
 - Comments accept 1–1000 characters, show newest first, and can only be edited or deleted by their author.
 
 ## Phase 6 features (local inspection)
@@ -189,11 +189,11 @@ gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --
 
 **Database:** settings accept either `DATABASE_URL` (a free external PostgreSQL such as Supabase/Neon) or explicit `DB_*` variables. External hosts use `sslmode=require` by default. With Supabase, use the **Session pooler** connection string from Dashboard → Connect (`postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres`) for IPv4 compatibility. Note that **Render's own free PostgreSQL expires after 30 days** and requires a paid upgrade to keep data.
 
-**Media:** Render's free web service has an ephemeral filesystem and Django does not serve `/media/` with `DEBUG=False`. Provision a free S3-compatible bucket — e.g. **Supabase Storage** (public bucket `snapgram-media`, S3 access keys from Project Settings → Storage → S3 Access Keys) with `AWS_S3_ENDPOINT_URL=https://<project-ref>.supabase.co/storage/v1/s3`, `AWS_S3_REGION_NAME=us-east-1`, `AWS_S3_ADDRESSING_STYLE=path` — and set `STORAGE_BACKEND=storages.backends.s3.S3Storage` plus the `AWS_*` credentials. For a private bucket, set `AWS_QUERYSTRING_AUTH=True`. `django-storages[s3]` and `boto3` are already installed.
+**Media:** Render's free web service has an ephemeral filesystem and Django does not serve `/media/` with `DEBUG=False`. Provision a free S3-compatible bucket — e.g. **Supabase Storage** (public bucket `snapgram-media`, S3 access keys from Project Settings → Storage → S3 Access Keys) with `AWS_S3_ENDPOINT_URL=https://<project-ref>.supabase.co/storage/v1/s3`, `AWS_S3_REGION_NAME=us-east-1`, `AWS_S3_ADDRESSING_STYLE=path` — and set `STORAGE_BACKEND=storages.backends.s3.S3Storage` plus the `AWS_*` credentials. The S3 backend is automatically mapped to `config.storage.SupabaseS3Storage`, which returns public `/storage/v1/object/public/<bucket>/...` URLs for public Supabase buckets and keeps normal S3/R2/B2 behaviour. For a private bucket, set `AWS_QUERYSTRING_AUTH=True`. `django-storages[s3]` and `boto3` are already installed.
 
 **Email:** Supabase does not provide outbound SMTP for application email. Configure a free SMTP service (e.g. Brevo ~300 emails/day or a Gmail app password) with `EMAIL_BACKEND`, `EMAIL_*`, and `DEFAULT_FROM_EMAIL`; the console backend is development-only.
 
-**Required environment variables:** `DJANGO_SETTINGS_MODULE=config.settings.production`, `SECRET_KEY` (50+ random characters), `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DATABASE_URL` (or `DB_*`), `STORAGE_BACKEND`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, `AWS_S3_ADDRESSING_STYLE`, `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`. Django admin at `/django-admin/` is opt-in: set `ENABLE_DJANGO_ADMIN=True` in the Render dashboard (`sync: false` in `render.yaml` so Blueprint syncs preserve it), then run `python manage.py createsuperuser` locally against the production database.
+**Required environment variables:** `DJANGO_SETTINGS_MODULE=config.settings.production`, `SECRET_KEY` (50+ random characters), `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DATABASE_URL` (or `DB_*`), `STORAGE_BACKEND`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME`, `AWS_S3_ADDRESSING_STYLE`, `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`. Django admin at `/django-admin/` is opt-in: set `ENABLE_DJANGO_ADMIN=True` in the Render dashboard (`sync: false` in `render.yaml` so Blueprint syncs preserve it), then run `python manage.py createsuperuser` locally against the production database. Admin reports and CSV exports are available to staff users at `/django-admin/reports/`.
 
 **Migration strategy:** `build.sh` runs `collectstatic`, the production deploy check, and `python manage.py migrate --noinput --settings=config.settings.production` during every build. Render Free has no Shell and no pre-deploy command, so migrations must happen in the build. To run `migrate` manually from a local machine against an external PostgreSQL when local `.env` defines `DB_*`, set `DB_SSLMODE=require` alongside the `DB_*` overrides (PowerShell deletes an env var when assigned `''`, so don't rely on an empty `DB_HOST`).
 

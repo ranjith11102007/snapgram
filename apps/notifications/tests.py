@@ -86,8 +86,10 @@ class NotificationCreationTests(NotificationTestCase):
     def test_self_actions_never_create_notifications(self):
         with self.assertRaises(ValueError):
             follow_user(self.alice, self.alice)
-        with self.assertRaises(ValueError):
-            like_post(self.alice, self.post)
+        like, created = like_post(self.alice, self.post)
+        self.assertTrue(created)
+        self.assertEqual(like.user, self.alice)
+        self.assertEqual(PostLike.objects.count(), 1)
         comment, created = create_comment(self.alice, self.post, "My own comment")
         self.assertTrue(created)
         self.assertEqual(Notification.objects.count(), 0)

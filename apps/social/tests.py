@@ -48,7 +48,7 @@ class FollowToggleTests(FollowTestCase):
         response = self.client.post(
             reverse("social:toggle_follow", args=["bob"]),
         )
-        self.assertRedirects(response, reverse("social:profile_detail", args=["bob"]))
+        self.assertRedirects(response, reverse("accounts:profile_detail", args=["bob"]))
         self.assertTrue(
             Follow.objects.filter(follower=self.alice, following=self.bob).exists()
         )
@@ -61,7 +61,7 @@ class FollowToggleTests(FollowTestCase):
         response = self.client.post(
             reverse("social:toggle_follow", args=["bob"]),
         )
-        self.assertRedirects(response, reverse("social:profile_detail", args=["bob"]))
+        self.assertRedirects(response, reverse("accounts:profile_detail", args=["bob"]))
         self.assertFalse(
             Follow.objects.filter(follower=self.alice, following=self.bob).exists()
         )
@@ -76,13 +76,13 @@ class FollowToggleTests(FollowTestCase):
         response1 = self.client.post(
             reverse("social:toggle_follow", args=["bob"]),
         )
-        self.assertRedirects(response1, reverse("social:profile_detail", args=["bob"]))
+        self.assertRedirects(response1, reverse("accounts:profile_detail", args=["bob"]))
         self.assertEqual(follower_count(self.bob), 1)
         # Second click unfollows
         response2 = self.client.post(
             reverse("social:toggle_follow", args=["bob"]),
         )
-        self.assertRedirects(response2, reverse("social:profile_detail", args=["bob"]))
+        self.assertRedirects(response2, reverse("accounts:profile_detail", args=["bob"]))
         # Count should be 0 after unfollow
         self.assertEqual(follower_count(self.bob), 0)
         self.assertEqual(following_count(self.alice), 0)
@@ -196,7 +196,7 @@ class UserSearchTests(TestCase):
         self.assertEqual(list(response.context["results"]), [self.alice])
         self.assertContains(response, "@alice")
         self.assertContains(response, "Alice Rivera")
-        self.assertContains(response, reverse("social:profile_detail", args=["alice"]))
+        self.assertContains(response, reverse("accounts:profile_detail", args=["alice"]))
         self.assertNotContains(response, "@bob")
 
     def test_search_by_display_name_is_case_insensitive(self):
@@ -210,7 +210,7 @@ class UserSearchTests(TestCase):
         response = self.client.get(reverse("social:user_search"), {"q": "alice"})
         self.assertContains(response, "avatar--placeholder")
         self.assertContains(
-            response, f'href="{reverse("social:profile_detail", args=["alice"])}"'
+            response, f'href="{reverse("accounts:profile_detail", args=["alice"])}"'
         )
         self.assertContains(response, "View profile")
 

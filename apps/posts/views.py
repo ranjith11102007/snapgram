@@ -88,11 +88,8 @@ def toggle_like(request, pk):
         unlike_post(request.user, post)
         messages.success(request, "You unliked this post.")
     elif action == "like" or action is None:
-        try:
-            like_post(request.user, post)
-            messages.success(request, "You liked this post.")
-        except ValueError:
-            messages.error(request, "You cannot like your own post.")
+        like_post(request.user, post)
+        messages.success(request, "You liked this post.")
 
     return redirect("posts:detail", pk=pk)
 

@@ -24,7 +24,7 @@
         <ul class="suggestion-list">
           {% for person in suggested_users %}
             <li class="suggestion-row">
-              <a class="suggestion-avatar-link" href="{% url 'social:profile_detail' username=person.username %}" aria-label="Profile of {{ person.username }}" data-profile-card="{{ person.username }}" data-profile-card-url="{% url 'social:profile_card' username=person.username %}">
+              <a class="suggestion-avatar-link" href="{% url 'accounts:profile_detail' username=person.username %}" aria-label="Profile of {{ person.username }}" data-profile-card="{{ person.username }}" data-profile-card-url="{% url 'social:profile_card' username=person.username %}">
                 {% if person.profile.avatar %}
                   <img class="avatar avatar--sm" src="{{ person.profile.avatar.url }}" alt="Profile photo of {{ person.username }}">
                 {% else %}
@@ -32,10 +32,10 @@
                 {% endif %}
               </a>
               <div class="person-info">
-                <a class="post-author-name" href="{% url 'social:profile_detail' username=person.username %}" data-profile-card="{{ person.username }}" data-profile-card-url="{% url 'social:profile_card' username=person.username %}">{{ person.username }}</a>
+                <a class="post-author-name" href="{% url 'accounts:profile_detail' username=person.username %}" data-profile-card="{{ person.username }}" data-profile-card-url="{% url 'social:profile_card' username=person.username %}">{{ person.username }}</a>
                 <span class="muted">{{ person.profile.public_name }}</span>
               </div>
-              <a class="btn btn--secondary btn--sm suggestion-view" href="{% url 'social:profile_detail' username=person.username %}">View</a>
+              <a class="btn btn--secondary btn--sm suggestion-view" href="{% url 'accounts:profile_detail' username=person.username %}">View</a>
             </li>
           {% endfor %}
         </ul>

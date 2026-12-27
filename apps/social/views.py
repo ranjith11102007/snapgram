@@ -73,7 +73,7 @@ def toggle_follow(request, username):
                 "following_count": following_count(user),
             }
         )
-    return redirect("social:profile_detail", username=username)
+    return redirect("accounts:profile_detail", username=username)
 
 
 def profile_card(request, username):

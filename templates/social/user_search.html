@@ -70,7 +70,7 @@
           <div class="feed-list search-results">
             {% for person in results %}
               <article class="card search-result">
-                <a class="post-avatar-link" href="{% url 'social:profile_detail' username=person.username %}" aria-label="Profile of {{ person.username }}">
+                <a class="post-avatar-link" href="{% url 'accounts:profile_detail' username=person.username %}" aria-label="Profile of {{ person.username }}">
                   {% if person.profile.avatar %}
                     <img
                       class="avatar avatar--sm"
@@ -86,12 +86,12 @@
                   {% endif %}
                 </a>
                 <div class="post-author-info">
-                  <a class="post-author-name" href="{% url 'social:profile_detail' username=person.username %}">
+                  <a class="post-author-name" href="{% url 'accounts:profile_detail' username=person.username %}">
                     {{ person.profile.public_name }}
                   </a>
                   <span class="muted post-handle">@{{ person.username }}</span>
                 </div>
-                <a class="btn btn--secondary btn--sm search-result-link" href="{% url 'social:profile_detail' username=person.username %}">View profile</a>
+                <a class="btn btn--secondary btn--sm search-result-link" href="{% url 'accounts:profile_detail' username=person.username %}">View profile</a>
               </article>
             {% endfor %}
           </div>
