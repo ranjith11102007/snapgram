@@ -64,6 +64,33 @@ class PostLike(models.Model):
         return f"Like by {self.user.username} on post {self.post.pk}"
 
 
+class SavedPost(models.Model):
+    """A private bookmark of a post for one user."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_posts"
+    )
+    post = models.ForeignKey(
+        Post, on_delete=models.CASCADE, related_name="saves"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "post"], name="unique_saved_post"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="saved_post_user_idx"),
+            models.Index(fields=["post"], name="saved_post_post_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} saved post {self.post_id}"
+
+
 class Comment(models.Model):
     """A comment on a post."""
 

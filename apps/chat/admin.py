@@ -41,16 +41,17 @@ class MessageAdmin(admin.ModelAdmin):
         "conversation",
         "sender",
         "short_text",
+        "post",
         "created_at",
         "read_at",
     )
     list_filter = ("created_at", "read_at")
-    search_fields = ("sender__username", "text")
-    raw_id_fields = ("conversation", "sender")
+    search_fields = ("sender__username", "text", "post__caption")
+    raw_id_fields = ("conversation", "sender", "post")
     readonly_fields = ("created_at",)
     date_hierarchy = "created_at"
     ordering = ("-created_at",)
-    list_select_related = ("conversation", "sender")
+    list_select_related = ("conversation", "sender", "post")
     list_per_page = 50
 
     @admin.display(description="Message")

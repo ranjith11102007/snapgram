@@ -67,6 +67,13 @@ class Message(models.Model):
         related_name="chat_messages",
     )
     text = models.CharField(max_length=2000)
+    post = models.ForeignKey(
+        "posts.Post",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="shared_messages",
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     read_at = models.DateTimeField(null=True, blank=True)
 

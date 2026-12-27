@@ -1,9 +1,12 @@
 """Paginated notification list and read-state actions."""
 
+from datetime import timedelta
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
@@ -25,6 +28,16 @@ def notification_list(request):
     page_obj = Paginator(notifications, NOTIFICATIONS_PER_PAGE).get_page(
         request.GET.get("page")
     )
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+    for item in page_obj.object_list:
+        day = timezone.localtime(item.created_at).date()
+        if day == today:
+            item.date_group = "Today"
+        elif day == yesterday:
+            item.date_group = "Yesterday"
+        else:
+            item.date_group = "Earlier"
     return render(
         request,
         "notifications/list.html",

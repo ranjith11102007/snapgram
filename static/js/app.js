@@ -16,6 +16,24 @@
     }
   }
 
+  function currentThemePreference() {
+    try {
+      var value = window.localStorage.getItem(THEME_KEY);
+      return value === "light" || value === "dark" ? value : "system";
+    } catch (error) {
+      return "system";
+    }
+  }
+
+  function syncThemePreferenceUI() {
+    var preference = currentThemePreference();
+    document.querySelectorAll("[data-theme-choice]").forEach(function (button) {
+      var active = button.getAttribute("data-theme-choice") === preference;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
   function systemTheme() {
     return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
       ? "dark"
@@ -54,6 +72,7 @@
       }
     }
     updateThemeUI(next);
+    syncThemePreferenceUI();
   }
 
   // Theme toggle. The pre-paint inline script in base.html sets the first value.
@@ -65,9 +84,30 @@
     });
   });
 
+  document.querySelectorAll("[data-theme-choice]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var choice = button.getAttribute("data-theme-choice");
+      if (choice === "system") {
+        try {
+          window.localStorage.removeItem(THEME_KEY);
+        } catch (error) {
+          /* System preference still applies for this page. */
+        }
+        applyTheme(systemTheme(), false);
+      } else if (choice === "light" || choice === "dark") {
+        applyTheme(choice, true);
+      }
+    });
+  });
+
   window.addEventListener("storage", function (event) {
-    if (event.key === THEME_KEY && (event.newValue === "light" || event.newValue === "dark")) {
-      applyTheme(event.newValue, false);
+    if (event.key === THEME_KEY) {
+      if (event.newValue === "light" || event.newValue === "dark") {
+        applyTheme(event.newValue, false);
+      } else {
+        applyTheme(systemTheme(), false);
+      }
+      syncThemePreferenceUI();
     }
   });
 
@@ -175,8 +215,13 @@
     }, 2400);
   }
 
+  window.SnapgramToast = showToast;
+
   document.querySelectorAll("[data-share-url]").forEach(function (button) {
     button.addEventListener("click", function () {
+      if (button.hasAttribute("data-share-post-url")) {
+        return;
+      }
       var url = button.getAttribute("data-share-url");
       if (!url) {
         return;

@@ -6,11 +6,13 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import (
     LoginView,
     LogoutView,
+    PasswordChangeView,
     PasswordResetCompleteView,
     PasswordResetConfirmView,
     PasswordResetDoneView,
     PasswordResetView,
 )
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count
@@ -18,8 +20,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 
 from apps.core.pagination import paginate
-from apps.posts.models import Post
-from apps.posts.services import attach_like_state
+from apps.posts.models import Post, SavedPost
+from apps.posts.services import attach_like_state, attach_saved_state
 from apps.social.services import follower_count, following_count, is_following
 
 from .forms import ProfileEditForm, RegistrationForm
@@ -73,6 +75,15 @@ class SnapgramPasswordResetCompleteView(PasswordResetCompleteView):
     template_name = "registration/password_reset_complete.html"
 
 
+class SnapgramPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
+    template_name = "accounts/password_change.html"
+    success_url = reverse_lazy("accounts:settings")
+
+    def form_valid(self, form):
+        messages.success(self.request, "Your password has been updated.")
+        return super().form_valid(form)
+
+
 @login_required
 def own_profile(request):
     return redirect("accounts:profile_detail", username=request.user.username)
@@ -82,17 +93,40 @@ def profile_detail(request, username):
     """All profiles are public in v1."""
     user = get_object_or_404(User.objects.select_related("profile"), username=username)
     profile, _ = Profile.objects.get_or_create(user=user)
-    user_posts = (
-        Post.objects.filter(author=user)
-        .select_related("author__profile")
-        .annotate(
-            like_count=Count("likes", distinct=True),
-            comment_count=Count("comments", distinct=True),
+    is_owner = request.user.is_authenticated and request.user.pk == user.pk
+    active_tab = (
+        "saved"
+        if is_owner and request.GET.get("tab") == "saved"
+        else "posts"
+    )
+    if active_tab == "saved":
+        user_posts = (
+            Post.objects.filter(saves__user=user)
+            .select_related("author__profile")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                comment_count=Count("comments", distinct=True),
+            )
+            .order_by("-saves__created_at", "-pk")
         )
-        .order_by("-created_at", "-pk")
+    else:
+        user_posts = (
+            Post.objects.filter(author=user)
+            .select_related("author__profile")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                comment_count=Count("comments", distinct=True),
+            )
+            .order_by("-created_at", "-pk")
+        )
+    post_count = Post.objects.filter(author=user).count()
+    saved_count = (
+        SavedPost.objects.filter(user=user).count() if is_owner else 0
     )
     page_obj = paginate(request, user_posts)
-    is_owner = request.user.is_authenticated and request.user.pk == user.pk
+    posts = attach_saved_state(
+        attach_like_state(page_obj.object_list, request.user), request.user
+    )
     return render(
         request,
         "accounts/profile.html",
@@ -100,12 +134,51 @@ def profile_detail(request, username):
             "profile_user": user,
             "profile": profile,
             "page_obj": page_obj,
-            "posts": attach_like_state(page_obj.object_list, request.user),
+            "posts": posts,
             "is_owner": is_owner,
+            "active_tab": active_tab,
+            "extra_query": "tab=saved" if active_tab == "saved" else "",
+            "post_count": post_count,
+            "saved_count": saved_count,
             "following": is_following(request.user, user),
             "followers_count": follower_count(user),
             "following_count": following_count(user),
         },
+    )
+
+
+@login_required
+def saved_posts(request):
+    """The authenticated user's private saved-post collection."""
+    saved_posts_qs = (
+        Post.objects.filter(saves__user=request.user)
+        .select_related("author__profile")
+        .annotate(
+            like_count=Count("likes", distinct=True),
+            comment_count=Count("comments", distinct=True),
+        )
+        .order_by("-saves__created_at", "-pk")
+    )
+    page_obj = paginate(request, saved_posts_qs)
+    posts = attach_saved_state(
+        attach_like_state(page_obj.object_list, request.user), request.user
+    )
+    return render(
+        request,
+        "posts/saved.html",
+        {"page_obj": page_obj, "posts": posts},
+    )
+
+
+@login_required
+def settings(request):
+    """Account center with working profile, appearance, and security links."""
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+    saved_count = SavedPost.objects.filter(user=request.user).count()
+    return render(
+        request,
+        "accounts/settings.html",
+        {"profile": profile, "saved_count": saved_count},
     )
 
 

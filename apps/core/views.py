@@ -6,7 +6,7 @@ from django.db.models import Count, Exists, OuterRef
 from django.http import JsonResponse
 from django.shortcuts import render
 
-from apps.posts.models import Post
+from apps.posts.models import Post, SavedPost
 from apps.posts.services import attach_like_state
 from apps.social.models import Follow
 from apps.stories.services import story_authors_for
@@ -37,6 +37,14 @@ def home_feed(request):
         .annotate(like_count=Count("likes"))
         .order_by("-created_at", "-pk")
     )
+    if request.user.is_authenticated:
+        posts = posts.annotate(
+            user_saved=Exists(
+                SavedPost.objects.filter(
+                    user=request.user, post_id=OuterRef("pk")
+                )
+            )
+        )
     page_obj = paginate(request, posts)
     context = {
         "page_obj": page_obj,

@@ -8,13 +8,14 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
 from apps.notifications.models import Notification
 
-from .models import Post, Comment, PostLike
+from .models import Post, Comment, PostLike, SavedPost
 
 User = get_user_model()
 PASSWORD = "Str0ng!Pass2026"
@@ -647,3 +648,141 @@ class PostDisplayTests(PostTestCase):
         response = self.client.get(self.post.get_absolute_url())
         self.assertContains(response, "@bob")
         self.assertContains(response, "Test comment")
+
+
+class SavedPostTests(PostTestCase):
+    def setUp(self):
+        super().setUp()
+        self.alice_post = Post.objects.create(
+            author=self.alice,
+            caption="Alice private photo",
+            image=make_image_upload("alice-save.png"),
+        )
+        self.bob_post = Post.objects.create(
+            author=self.bob,
+            caption="Bob private photo",
+            image=make_image_upload("bob-save.png"),
+        )
+
+    def test_save_requires_login(self):
+        response = self.client.post(
+            reverse("posts:toggle_save", args=[self.bob_post.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("accounts:login"), response["Location"])
+        self.assertFalse(SavedPost.objects.exists())
+
+    def test_save_and_unsave_toggle(self):
+        self.client.force_login(self.alice)
+        url = reverse("posts:toggle_save", args=[self.bob_post.pk])
+
+        response = self.client.post(url)
+        self.assertRedirects(
+            response, self.bob_post.get_absolute_url(), fetch_redirect_response=False
+        )
+        self.assertTrue(
+            SavedPost.objects.filter(user=self.alice, post=self.bob_post).exists()
+        )
+        detail = self.client.get(self.bob_post.get_absolute_url())
+        self.assertContains(detail, "Remove from saved posts")
+        self.assertContains(detail, "is-saved")
+
+        response = self.client.post(url, {"next": reverse("accounts:saved_posts")})
+        self.assertRedirects(
+            response, reverse("accounts:saved_posts"), fetch_redirect_response=False
+        )
+        self.assertFalse(
+            SavedPost.objects.filter(user=self.alice, post=self.bob_post).exists()
+        )
+
+    def test_save_ignores_unsafe_next(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("posts:toggle_save", args=[self.bob_post.pk]),
+            {"next": "https://evil.example/"},
+        )
+        self.assertRedirects(
+            response, self.bob_post.get_absolute_url(), fetch_redirect_response=False
+        )
+        self.assertTrue(SavedPost.objects.filter(user=self.alice).exists())
+
+    def test_save_requires_csrf(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.alice)
+        response = csrf_client.post(
+            reverse("posts:toggle_save", args=[self.bob_post.pk])
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(SavedPost.objects.exists())
+
+    def test_saved_collection_is_private_and_lists_only_own_saves(self):
+        SavedPost.objects.create(user=self.alice, post=self.bob_post)
+        SavedPost.objects.create(user=self.bob, post=self.alice_post)
+
+        anon = self.client.get(reverse("accounts:saved_posts"))
+        self.assertRedirects(
+            anon,
+            f"{reverse('accounts:login')}?next={reverse('accounts:saved_posts')}",
+        )
+
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("accounts:saved_posts"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "posts/saved.html")
+        self.assertContains(response, "Saved posts")
+        self.assertContains(response, "Bob private photo")
+        self.assertNotContains(response, "Alice private photo")
+        self.assertContains(
+            response, reverse("posts:detail", args=[self.bob_post.pk])
+        )
+
+    def test_home_feed_reflects_saved_state(self):
+        SavedPost.objects.create(user=self.alice, post=self.bob_post)
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("core:home"))
+        self.assertContains(response, "Remove from saved posts")
+        saved_post = next(
+            post for post in response.context["posts"] if post.pk == self.bob_post.pk
+        )
+        self.assertTrue(saved_post.user_saved)
+        other_post = next(
+            post for post in response.context["posts"] if post.pk == self.alice_post.pk
+        )
+        self.assertFalse(other_post.user_saved)
+
+        self.client.logout()
+        anon = self.client.get(reverse("core:home"))
+        self.assertNotContains(anon, "Remove from saved posts")
+        self.assertNotContains(anon, "Save post")
+
+    def test_owner_profile_saved_tab_and_non_owner_privacy(self):
+        SavedPost.objects.create(user=self.alice, post=self.alice_post)
+        SavedPost.objects.create(user=self.alice, post=self.bob_post)
+
+        self.client.force_login(self.alice)
+        response = self.client.get(
+            reverse("accounts:profile_detail", args=["alice"]), {"tab": "saved"}
+        )
+        self.assertEqual(response.context["active_tab"], "saved")
+        self.assertContains(response, "Saved posts")
+        self.assertContains(response, "Alice private photo")
+        self.assertContains(response, "Bob private photo")
+        content = response.content.decode()
+        self.assertLess(
+            content.index("Bob private photo"), content.index("Alice private photo")
+        )
+
+        self.client.force_login(self.bob)
+        other = self.client.get(
+            reverse("accounts:profile_detail", args=["alice"]), {"tab": "saved"}
+        )
+        self.assertEqual(other.context["active_tab"], "posts")
+        self.assertContains(other, "Alice private photo")
+        self.assertNotContains(other, "Bob private photo")
+        self.assertEqual(other.content.decode().count("profile-tab-count"), 1)
+
+    def test_saved_post_is_unique_per_user(self):
+        SavedPost.objects.create(user=self.alice, post=self.bob_post)
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                SavedPost.objects.create(user=self.alice, post=self.bob_post)

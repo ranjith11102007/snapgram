@@ -1,46 +1,100 @@
 {% extends "base.html" %}
 
-{% block body_class %}page-form{% endblock %}
+{% block body_class %}page-form page-edit-profile{% endblock %}
 
-{% block title %}Edit profile · SNAPGRAM{% endblock %}
+{% block title %}Edit profile &middot; SNAPGRAM{% endblock %}
 
 {% block content %}
-  <section class="form-card card">
-    <p class="eyebrow">Your gallery presence</p>
-    <h1>Edit profile</h1>
-    <p class="muted">Keep your SNAPGRAM profile looking like you.</p>
+  <div class="settings-layout edit-profile-layout">
+    <aside class="card settings-nav edit-profile-side" aria-label="Edit profile navigation">
+      <p class="eyebrow">Your account</p>
+      <h2>Edit profile</h2>
 
-    <form method="post" enctype="multipart/form-data" novalidate>
-      {% csrf_token %}
-      {% if form.non_field_errors %}
-        <ul class="error-list" role="alert">
-          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
-        </ul>
-      {% endif %}
+      <div class="edit-profile-preview">
+        <span class="avatar-ring avatar-ring--md">
+          {% if profile.avatar %}
+            <img class="avatar avatar--lg" src="{{ profile.avatar.url }}" alt="Current profile photo" width="96" height="96">
+          {% else %}
+            <span class="avatar avatar--lg avatar--placeholder" aria-hidden="true">{{ profile.initials }}</span>
+          {% endif %}
+        </span>
+        <strong>{{ profile.public_name }}</strong>
+        <span class="muted">@{{ user.username }}</span>
+      </div>
 
-      {% for field in form %}
-        <div class="form-row{% if field.name == 'avatar' %} form-row--upload{% endif %}">
-          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {{ field }}
-          {% if field.name == "avatar" %}
-            {% if profile.avatar %}
-              <div class="avatar-preview">
-                <img class="avatar avatar--sm" src="{{ profile.avatar.url }}" alt="Current profile photo">
-                <span class="muted">Current photo</span>
+      <nav class="settings-nav-links">
+        <a class="is-active" href="{% url 'accounts:profile_edit' %}" aria-current="page">Edit profile</a>
+        <a href="{% url 'accounts:profile_detail' username=user.username %}?tab=saved">Saved posts</a>
+        <a href="{% url 'accounts:settings' %}">Settings</a>
+        <a href="{% url 'accounts:password_change' %}">Change password</a>
+      </nav>
+    </aside>
+
+    <section class="form-card card edit-profile-form-card">
+      <p class="eyebrow">Your gallery presence</p>
+      <h1>Edit profile</h1>
+      <p class="muted">Keep your SNAPGRAM profile looking like you.</p>
+
+      <form method="post" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <ul class="error-list" role="alert">
+            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+
+        <div class="edit-profile-section">
+          <div class="edit-profile-section-head">
+            <h2>Profile photo</h2>
+            <p class="muted">A clear square photo works best.</p>
+          </div>
+          {% with field=form.avatar %}
+            <div class="form-row form-row--upload">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if profile.avatar %}
+                <div class="avatar-preview avatar-preview--lg">
+                  <img class="avatar" src="{{ profile.avatar.url }}" alt="Current profile photo">
+                  <span class="muted">Current photo</span>
+                </div>
+              {% endif %}
+              <small class="help-text">JPEG, PNG, or WebP, up to 5 MB. Cropped to a 512x512 square.</small>
+              {% for error in field.errors %}
+                <p class="field-error" role="alert">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endwith %}
+        </div>
+
+        <div class="edit-profile-section">
+          <div class="edit-profile-section-head">
+            <h2>About you</h2>
+            <p class="muted">These details appear on your public profile.</p>
+          </div>
+
+          {% for field in form %}
+            {% if field.name != "avatar" %}
+              <div class="form-row">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.name == "bio" %}
+                  <small class="help-text">Up to 300 characters. Line breaks are kept.</small>
+                {% elif field.name == "website" %}
+                  <small class="help-text">Optional. Start with https://</small>
+                {% endif %}
+                {% for error in field.errors %}
+                  <p class="field-error" role="alert">{{ error }}</p>
+                {% endfor %}
               </div>
             {% endif %}
-            <small class="help-text">JPEG, PNG, or WebP, up to 5 MB. Cropped to a 512×512 square.</small>
-          {% endif %}
-          {% for error in field.errors %}
-            <p class="field-error" role="alert">{{ error }}</p>
           {% endfor %}
         </div>
-      {% endfor %}
 
-      <div class="form-actions">
-        <button type="submit" class="btn">Save changes</button>
-        <a class="btn btn--secondary" href="{% url 'accounts:profile_detail' username=user.username %}">Cancel</a>
-      </div>
-    </form>
-  </section>
+        <div class="form-actions">
+          <button type="submit" class="btn">Save changes</button>
+          <a class="btn btn--secondary" href="{% url 'accounts:profile_detail' username=user.username %}">Cancel</a>
+        </div>
+      </form>
+    </section>
+  </div>
 {% endblock %}

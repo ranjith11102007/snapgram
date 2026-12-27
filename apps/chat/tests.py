@@ -2,7 +2,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from apps.chat.models import Conversation, Message
@@ -10,8 +10,11 @@ from apps.chat.services import (
     get_or_create_conversation,
     inbox_conversations,
     send_message,
+    send_post_message,
     unread_message_count,
 )
+from apps.posts.models import Post
+from apps.social.services import follow_user
 
 User = get_user_model()
 PASSWORD = "Str0ng!Pass2026"
@@ -246,3 +249,185 @@ class ChatDrawerTests(ChatBaseTestCase):
         self.assertContains(authed, "data-messages-launcher")
         self.assertContains(authed, reverse("chat:drawer"))
         self.assertContains(authed, reverse("chat:inbox") + "#start-chat")
+
+
+class ChatPanelTests(ChatBaseTestCase):
+    def test_panel_requires_login(self):
+        conversation = get_or_create_conversation(self.alice, self.bob)
+        response = self.client.get(
+            reverse("chat:thread_panel", args=[conversation.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("accounts:login"), response["Location"])
+
+    def test_panel_is_private_to_participants(self):
+        conversation = get_or_create_conversation(self.alice, self.bob)
+        self.client.force_login(self.carol)
+        response = self.client.get(
+            reverse("chat:thread_panel", args=[conversation.pk])
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_panel_renders_thread_controls_and_marks_read(self):
+        conversation = get_or_create_conversation(self.alice, self.bob)
+        send_message(conversation, self.bob, "Hello from the panel")
+        message = Message.objects.get()
+        self.client.force_login(self.alice)
+        response = self.client.get(
+            reverse("chat:thread_panel", args=[conversation.pk]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "chat/_thread_panel.html")
+        self.assertContains(response, "data-chat-thread")
+        self.assertContains(response, "data-chat-panel-back")
+        self.assertContains(response, reverse("chat:poll", args=[conversation.pk]))
+        self.assertContains(response, reverse("chat:send", args=[conversation.pk]))
+        self.assertContains(response, "Hello from the panel")
+        self.assertContains(response, "@bob")
+        message.refresh_from_db()
+        self.assertIsNotNone(message.read_at)
+
+    def test_start_with_panel_flag_returns_thread_panel_query(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("chat:start"), {"username": "bob", "panel": "1"}
+        )
+        conversation = Conversation.objects.get()
+        self.assertRedirects(
+            response,
+            reverse("chat:thread", args=[conversation.pk]) + "?panel=1",
+        )
+
+
+class ChatShareTests(ChatBaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.post = Post.objects.create(
+            author=self.alice,
+            caption="Sunset to share",
+            image="posts/sunset-share.webp",
+        )
+
+    def test_share_requires_login(self):
+        sheet = self.client.get(reverse("chat:share"), {"post": self.post.pk})
+        self.assertEqual(sheet.status_code, 302)
+        self.assertIn(reverse("accounts:login"), sheet["Location"])
+
+        response = self.client.post(
+            reverse("chat:share"),
+            {"post": self.post.pk, "username": "bob"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Message.objects.exists())
+        self.assertFalse(Conversation.objects.exists())
+
+    def test_share_sheet_lists_post_preview_and_contacts(self):
+        conversation = get_or_create_conversation(self.alice, self.bob)
+        send_message(conversation, self.bob, "Recent hello")
+        follow_user(self.alice, self.carol)
+
+        self.client.force_login(self.alice)
+        response = self.client.get(
+            reverse("chat:share"), {"post": self.post.pk}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "chat/_share_sheet.html")
+        self.assertContains(response, "Sunset to share")
+        self.assertContains(response, self.post.image.url)
+        self.assertContains(response, "@bob")
+        self.assertContains(response, "@carol")
+        self.assertContains(response, reverse("chat:share"))
+        self.assertContains(response, "csrfmiddlewaretoken")
+
+    def test_share_sheet_does_not_list_unrelated_users(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(
+            reverse("chat:share"), {"post": self.post.pk}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "@bob")
+        self.assertNotContains(response, "@carol")
+        self.assertContains(response, "start a chat first")
+
+    def test_share_post_creates_conversation_and_rich_message(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("chat:share"),
+            {"post": self.post.pk, "username": "bob"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 201)
+        data = response.json()
+        self.assertTrue(data["ok"])
+        conversation = Conversation.objects.get()
+        self.assertEqual(data["conversation_id"], conversation.pk)
+        self.assertEqual(data["thread_url"], reverse("chat:thread", args=[conversation.pk]))
+        self.assertEqual(
+            data["panel_url"], reverse("chat:thread_panel", args=[conversation.pk])
+        )
+        message = Message.objects.get()
+        self.assertEqual(message.sender, self.alice)
+        self.assertEqual(message.post, self.post)
+        self.assertEqual(message.text, "Shared a post")
+        self.assertEqual(data["message"]["post"]["caption"], "Sunset to share")
+        self.assertEqual(data["message"]["post"]["url"], self.post.get_absolute_url())
+
+    def test_share_post_non_json_redirects_to_panel_thread(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("chat:share"),
+            {"post": self.post.pk, "username": "bob"},
+        )
+        conversation = Conversation.objects.get()
+        self.assertRedirects(
+            response,
+            reverse("chat:thread", args=[conversation.pk]) + "?panel=1",
+        )
+        message = Message.objects.get()
+        self.assertEqual(message.post, self.post)
+
+    def test_share_post_with_self_is_rejected(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("chat:share"),
+            {"post": self.post.pk, "username": "alice"},
+        )
+        self.assertRedirects(
+            response, self.post.get_absolute_url(), fetch_redirect_response=False
+        )
+        self.assertFalse(Message.objects.exists())
+        self.assertFalse(Conversation.objects.exists())
+
+        json_response = self.client.post(
+            reverse("chat:share"),
+            {"post": self.post.pk, "username": "alice"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(json_response.status_code, 400)
+        self.assertFalse(Message.objects.exists())
+
+    def test_share_post_requires_csrf(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.alice)
+        response = csrf_client.post(
+            reverse("chat:share"),
+            {"post": self.post.pk, "username": "bob"},
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Message.objects.exists())
+
+    def test_poll_returns_shared_post_payload(self):
+        conversation = get_or_create_conversation(self.alice, self.bob)
+        send_post_message(conversation, self.alice, self.post)
+        self.client.force_login(self.bob)
+        response = self.client.get(
+            reverse("chat:poll", args=[conversation.pk]), {"after": 0}
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()["messages"][0]
+        self.assertEqual(payload["post"]["id"], self.post.pk)
+        self.assertEqual(payload["post"]["author"], "alice")
+        self.assertEqual(payload["post"]["caption"], "Sunset to share")
+        self.assertEqual(payload["post"]["image_url"], self.post.image.url)
+        self.assertEqual(payload["post"]["url"], self.post.get_absolute_url())

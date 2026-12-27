@@ -2,11 +2,11 @@
 
 {% block body_class %}page-notifications{% endblock %}
 
-{% block title %}Notifications · SNAPGRAM{% endblock %}
+{% block title %}Notifications &middot; SNAPGRAM{% endblock %}
 
 {% block content %}
-  <div class="feed-layout">
-    <div class="feed-intro">
+  <div class="feed-layout notifications-page">
+    <div class="feed-intro notifications-intro">
       <div>
         <p class="eyebrow">Activity</p>
         <h1>Notifications</h1>
@@ -23,20 +23,33 @@
     {% if notifications %}
       <ul class="notification-list">
         {% for item in notifications %}
+          {% ifchanged item.date_group %}
+            <li class="notification-group-label" role="presentation">{{ item.date_group }}</li>
+          {% endifchanged %}
           <li
-            class="notification-item {% if item.is_read %}notification-item--read{% else %}notification-item--unread{% endif %}"
+            class="notification-item notification-item--activity {% if item.is_read %}notification-item--read{% else %}notification-item--unread{% endif %}"
             data-notification-id="{{ item.pk }}"
             data-read="{% if item.is_read %}true{% else %}false{% endif %}"
           >
-            <span class="notification-icon notification-icon--{{ item.notification_type }}" aria-hidden="true">
-              {% if item.notification_type == 'follow' %}
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-              {% elif item.notification_type == 'like' %}
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-              {% else %}
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg>
-              {% endif %}
-            </span>
+            <a class="notification-avatar-link" href="{% url 'accounts:profile_detail' username=item.actor.username %}" aria-label="View {{ item.actor.username }}'s profile">
+              <span class="avatar avatar--md{% if not item.actor.profile.avatar %} avatar--placeholder{% endif %}" aria-hidden="true">
+                {% if item.actor.profile.avatar %}
+                  <img src="{{ item.actor.profile.avatar.url }}" alt="">
+                {% else %}
+                  {{ item.actor.profile.initials }}
+                {% endif %}
+              </span>
+              <span class="notification-icon notification-icon--{{ item.notification_type }}" aria-hidden="true">
+                {% if item.notification_type == 'follow' %}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+                {% elif item.notification_type == 'like' %}
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                {% else %}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg>
+                {% endif %}
+              </span>
+            </a>
+
             <div class="notification-content">
               <div class="notification-body">
                 <a class="notification-actor" href="{% url 'accounts:profile_detail' username=item.actor.username %}">
@@ -50,22 +63,31 @@
                   commented on your post.
                 {% endif %}
                 <time class="notification-time muted" datetime="{{ item.created_at|date:'c' }}">
-                  {{ item.created_at|date:"M j, Y, g:i a" }}
+                  {{ item.created_at|date:"M j, g:i a" }}
                 </time>
+                <div class="notification-actions">
+                  {% if not item.is_read %}
+                    <form method="post" action="{% url 'notifications:mark_read' pk=item.pk %}" class="inline-form">
+                      {% csrf_token %}
+                      <input type="hidden" name="next" value="{{ item.target_url }}">
+                      <button type="submit" class="link-button notification-mark-read">
+                        {% if item.notification_type == 'follow' %}View profile{% else %}View post{% endif %}
+                      </button>
+                    </form>
+                  {% else %}
+                    <a class="notification-link" href="{{ item.target_url }}">
+                      {% if item.notification_type == 'follow' %}View profile{% else %}View post{% endif %}
+                    </a>
+                  {% endif %}
+                </div>
               </div>
-              <div class="notification-actions">
-                <a class="notification-link" href="{{ item.target_url }}">
-                  {% if item.notification_type == 'follow' %}View profile{% else %}View post{% endif %}
+              {% if item.post and item.post.image %}
+                <a class="notification-thumb" href="{{ item.target_url }}" aria-label="Open related post">
+                  <img src="{{ item.post.image.url }}" alt="Photo from the related post" loading="lazy">
                 </a>
-                {% if not item.is_read %}
-                  <form method="post" action="{% url 'notifications:mark_read' pk=item.pk %}" class="inline-form">
-                    {% csrf_token %}
-                    <input type="hidden" name="next" value="{{ item.target_url }}">
-                    <button type="submit" class="link-button notification-mark-read">Mark as read</button>
-                  </form>
-                {% endif %}
-              </div>
+              {% endif %}
             </div>
+            {% if not item.is_read %}<span class="notification-unread-dot" aria-hidden="true"></span>{% endif %}
           </li>
         {% endfor %}
       </ul>

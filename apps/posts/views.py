@@ -6,15 +6,19 @@ from django.core.exceptions import PermissionDenied, ValidationError as DjangoVa
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .forms import PostEditForm, PostForm
-from .models import Post, Comment
+from .models import Comment, Post
 from .services import (
     delete_post_image,
     like_post,
     unlike_post,
     is_liked,
+    is_saved,
+    save_post,
+    unsave_post,
     create_comment,
     edit_comment,
     delete_comment,
@@ -59,6 +63,9 @@ def post_detail(request, pk):
     # and detail views all render identical like state.
     post.user_liked = user_liked
     post.like_count = like_count
+    post.user_saved = (
+        is_saved(request.user, post) if request.user.is_authenticated else False
+    )
 
     return render(
         request,
@@ -91,6 +98,29 @@ def toggle_like(request, pk):
         like_post(request.user, post)
         messages.success(request, "You liked this post.")
 
+    return redirect("posts:detail", pk=pk)
+
+
+@login_required
+@require_POST
+def toggle_save(request, pk):
+    """POST: bookmark or unbookmark a post for the current user."""
+    post = get_object_or_404(Post, pk=pk)
+    if is_saved(request.user, post):
+        unsave_post(request.user, post)
+        saved = False
+        messages.success(request, "Removed from saved posts.")
+    else:
+        save_post(request.user, post)
+        saved = True
+        messages.success(request, "Post saved.")
+    next_url = request.POST.get("next", "")
+    if url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
     return redirect("posts:detail", pk=pk)
 
 

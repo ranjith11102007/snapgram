@@ -7,6 +7,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.chat.models import Conversation, Message
+from apps.social.models import Follow
 
 User = get_user_model()
 MAX_MESSAGE_LENGTH = 2000
@@ -37,22 +38,29 @@ def require_participant(conversation, user):
     return conversation
 
 
-def send_message(conversation, sender, text):
+def send_message(conversation, sender, text, post=None):
     """Validate and persist a message; bumps the conversation's updated_at."""
     require_participant(conversation, sender)
     text = (text or "").strip()
+    if post is not None and not text:
+        text = "Shared a post"
     if not text:
         raise ValueError("Write a message before sending.")
     if len(text) > MAX_MESSAGE_LENGTH:
         raise ValueError(f"Messages can be at most {MAX_MESSAGE_LENGTH} characters.")
     with transaction.atomic():
         message = Message.objects.create(
-            conversation=conversation, sender=sender, text=text
+            conversation=conversation, sender=sender, text=text, post=post
         )
         Conversation.objects.filter(pk=conversation.pk).update(
             updated_at=timezone.now()
         )
     return message
+
+
+def send_post_message(conversation, sender, post, note=""):
+    """Share a public post into a conversation as a rich message."""
+    return send_message(conversation, sender, note, post=post)
 
 
 def mark_messages_read(conversation, reader):
@@ -117,22 +125,38 @@ def inbox_conversations(user):
 
 def chat_contacts(user):
     """People the user follows or who follow them, plus recent conversation partners."""
-    following = User.objects.filter(following_relations__follower=user).values("pk")
-    followers = User.objects.filter(follower_relations__following=user).values("pk")
+    following_ids = Follow.objects.filter(follower=user).values("following_id")
+    follower_ids = Follow.objects.filter(following=user).values("follower_id")
     return (
-        User.objects.filter(Q(pk__in=following) | Q(pk__in=followers))
+        User.objects.filter(Q(pk__in=following_ids) | Q(pk__in=follower_ids))
         .exclude(pk=user.pk)
         .select_related("profile")
         .order_by("username")[:20]
     )
 
 
+def post_share_payload(post):
+    """Compact JSON-safe preview of a shared post."""
+    if post is None:
+        return None
+    return {
+        "id": post.pk,
+        "author": post.author.username,
+        "caption": post.caption,
+        "image_url": post.image.url if post.image else "",
+        "url": post.get_absolute_url(),
+    }
+
+
 def message_payload(message, viewer):
     """JSON-safe representation of one message for polling."""
-    return {
+    payload = {
         "id": message.pk,
         "sender": message.sender.username,
         "text": message.text,
         "created_at": message.created_at.isoformat(),
         "is_mine": message.sender_id == viewer.pk,
     }
+    if message.post_id:
+        payload["post"] = post_share_payload(message.post)
+    return payload

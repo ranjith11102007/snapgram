@@ -446,17 +446,137 @@
     }
   });
 
+  function notify(message) {
+    if (window.SnapgramToast) {
+      window.SnapgramToast(message);
+    }
+  }
+
   // ------------------------------------------------------------------------
-  // Floating Messages drawer
+  // Shared Messages overlay (conversation list + in-panel thread)
   // ------------------------------------------------------------------------
 
   var drawer = document.querySelector("[data-messages-drawer]");
+  var messagesApi = null;
+
   if (drawer) {
     var launcher = drawer.querySelector("[data-messages-launcher]");
     var panel = drawer.querySelector("[data-messages-panel]");
     var panelBody = drawer.querySelector("[data-messages-body]");
+    var listPane = drawer.querySelector("[data-messages-list-pane]");
+    var threadPane = drawer.querySelector("[data-messages-thread-pane]");
+    var threadBody = drawer.querySelector("[data-messages-thread-body]");
     var closeButton = drawer.querySelector("[data-messages-close]");
     var drawerUrl = drawer.getAttribute("data-drawer-url") || "/chat/drawer/";
+    var activeThreadUrl = "";
+
+    var destroyPanelThread = function () {
+      if (threadBody) {
+        var existing = threadBody.querySelector("[data-chat-thread]");
+        if (existing && window.SnapgramChat) {
+          window.SnapgramChat.destroy(existing);
+        }
+        threadBody.innerHTML =
+          '<p class="messages-panel-status muted">Loading conversation...</p>';
+      }
+      if (threadPane) {
+        threadPane.hidden = true;
+      }
+      if (panel) {
+        panel.classList.remove("is-thread-open");
+      }
+      activeThreadUrl = "";
+    };
+
+    var closeThread = function () {
+      destroyPanelThread();
+      if (listPane) {
+        listPane.hidden = false;
+      }
+      if (panelBody) {
+        panelBody
+          .querySelectorAll(".messages-drawer-link.is-active")
+          .forEach(function (link) {
+            link.classList.remove("is-active");
+          });
+      }
+    };
+
+    var loadThread = function (panelUrl, href) {
+      if (!panelUrl || !threadPane || !threadBody) {
+        if (href) {
+          window.location.href = href;
+        }
+        return;
+      }
+      if (activeThreadUrl === panelUrl && !threadPane.hidden) {
+        if (panel) {
+          panel.classList.add("is-thread-open");
+        }
+        return;
+      }
+      destroyPanelThread();
+      activeThreadUrl = panelUrl;
+      if (panel) {
+        panel.classList.add("is-thread-open");
+      }
+      threadPane.hidden = false;
+      if (listPane) {
+        listPane.hidden = true;
+      }
+      if (window.matchMedia && window.matchMedia("(min-width: 901px)").matches) {
+        if (listPane) {
+          listPane.hidden = false;
+        }
+      }
+
+      if (panelBody) {
+        panelBody
+          .querySelectorAll(".messages-drawer-link")
+          .forEach(function (link) {
+            var isCurrent =
+              link.getAttribute("data-chat-panel-url") === panelUrl ||
+              (href && link.getAttribute("href") === href);
+            link.classList.toggle("is-active", Boolean(isCurrent));
+          });
+      }
+
+      threadBody.innerHTML =
+        '<p class="messages-panel-status muted">Loading conversation...</p>';
+      fetch(panelUrl, {
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      })
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error("Could not load conversation.");
+          }
+          return response.text();
+        })
+        .then(function (html) {
+          if (activeThreadUrl !== panelUrl) {
+            return;
+          }
+          threadBody.innerHTML = html;
+          var root = threadBody.querySelector("[data-chat-thread]");
+          if (root && window.SnapgramChat) {
+            window.SnapgramChat.init(root);
+          }
+          var back = threadBody.querySelector("[data-chat-panel-back]");
+          if (back) {
+            back.focus();
+          }
+        })
+        .catch(function () {
+          if (activeThreadUrl !== panelUrl) {
+            return;
+          }
+          threadBody.innerHTML =
+            '<p class="messages-panel-status field-error" role="alert">Could not load this conversation. <a href="' +
+            (href || "/chat/") +
+            '">Open the full page</a>.</p>';
+        });
+    };
 
     var loadDrawer = function () {
       if (!panelBody) {
@@ -466,7 +586,7 @@
         '<p class="muted messages-panel-status">Loading conversations...</p>';
       fetch(drawerUrl, {
         credentials: "same-origin",
-        headers: { "X-Requested-With": "XMLHttpRequest" }
+        headers: { "X-Requested-With": "XMLHttpRequest" },
       })
         .then(function (response) {
           if (!response.ok) {
@@ -495,8 +615,21 @@
         if (closeButton) {
           closeButton.focus();
         }
+      } else {
+        closeThread();
       }
     };
+
+    messagesApi = {
+      open: function () {
+        setDrawerOpen(true);
+      },
+      openThread: function (panelUrl, href) {
+        setDrawerOpen(true);
+        loadThread(panelUrl, href);
+      },
+    };
+    window.SnapgramMessages = messagesApi;
 
     if (launcher) {
       launcher.addEventListener("click", function () {
@@ -511,17 +644,221 @@
         }
       });
     }
+    if (panelBody) {
+      panelBody.addEventListener("click", function (event) {
+        var link = event.target.closest
+          ? event.target.closest("[data-chat-panel-url]")
+          : null;
+        if (
+          !link ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.button > 0
+        ) {
+          return;
+        }
+        event.preventDefault();
+        loadThread(
+          link.getAttribute("data-chat-panel-url"),
+          link.getAttribute("href")
+        );
+      });
+    }
+    if (threadPane) {
+      threadPane.addEventListener("click", function (event) {
+        var back = event.target.closest
+          ? event.target.closest("[data-chat-panel-back]")
+          : null;
+        if (!back) {
+          return;
+        }
+        event.preventDefault();
+        closeThread();
+        var firstLink = panelBody
+          ? panelBody.querySelector(".messages-drawer-link")
+          : null;
+        if (firstLink) {
+          firstLink.focus();
+        }
+      });
+    }
+
     document.addEventListener("click", function (event) {
+      var trigger = event.target.closest
+        ? event.target.closest("[data-messages-open]")
+        : null;
+      if (
+        trigger &&
+        panel &&
+        (trigger.closest(".app-sidebar") || trigger.closest(".mobile-bottom-nav"))
+      ) {
+        if (
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.button > 0
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setDrawerOpen(true);
+        return;
+      }
       if (panel && !panel.hidden && !drawer.contains(event.target)) {
         setDrawerOpen(false);
       }
     });
+
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape" && panel && !panel.hidden) {
         setDrawerOpen(false);
         if (launcher) {
           launcher.focus();
         }
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------------
+  // Post share sheet (send a post into a conversation)
+  // ------------------------------------------------------------------------
+
+  var shareSheet = document.querySelector("[data-share-sheet]");
+  if (shareSheet) {
+    var shareBody = shareSheet.querySelector("[data-share-sheet-body]");
+    var shareTrigger = null;
+
+    var closeShareSheet = function (restoreFocus) {
+      if (shareSheet.hidden) {
+        return;
+      }
+      shareSheet.hidden = true;
+      document.body.classList.remove("has-share-sheet");
+      if (restoreFocus && shareTrigger && typeof shareTrigger.focus === "function") {
+        shareTrigger.focus();
+      }
+      shareTrigger = null;
+    };
+
+    var openShareSheet = function (url, trigger) {
+      if (!url || !shareBody) {
+        return;
+      }
+      shareTrigger = trigger || null;
+      if (trigger && trigger.closest) {
+        var details = trigger.closest("details");
+        if (details) {
+          details.removeAttribute("open");
+        }
+      }
+      shareSheet.hidden = false;
+      document.body.classList.add("has-share-sheet");
+      shareBody.innerHTML =
+        '<div class="share-sheet-content"><p class="muted messages-panel-status">Loading people...</p></div>';
+
+      fetch(url, {
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      })
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error("Could not load share options.");
+          }
+          return response.text();
+        })
+        .then(function (html) {
+          if (shareSheet.hidden) {
+            return;
+          }
+          shareBody.innerHTML = html;
+          var firstButton = shareBody.querySelector(
+            ".share-people-list button, .share-sheet-content a.btn, [data-share-close]"
+          );
+          if (firstButton) {
+            firstButton.focus();
+          }
+        })
+        .catch(function () {
+          shareBody.innerHTML =
+            '<div class="share-sheet-content">' +
+            '<div class="share-sheet-head"><div><p class="eyebrow">Send in a message</p><h2>Share post</h2></div>' +
+            '<button type="button" class="messages-panel-close" data-share-close aria-label="Close share dialog">&times;</button></div>' +
+            '<p class="muted messages-panel-status field-error" role="alert">Could not load share options. Try again in a moment.</p>' +
+            "</div>";
+        });
+    };
+
+    shareSheet.addEventListener("click", function (event) {
+      if (event.target.closest && event.target.closest("[data-share-close]")) {
+        event.preventDefault();
+        closeShareSheet(true);
+      }
+    });
+
+    shareSheet.addEventListener("submit", function (event) {
+      var form = event.target;
+      if (!form || !form.matches || !form.matches("form[action]")) {
+        return;
+      }
+      event.preventDefault();
+      var button = form.querySelector("button[type=submit]");
+      if (button) {
+        button.disabled = true;
+      }
+      fetch(form.action, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "X-CSRFToken": csrfToken(form),
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: new FormData(form),
+      })
+        .then(function (response) {
+          return response
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (data) {
+              if (!response.ok || !data.ok) {
+                throw new Error(data.detail || "Could not share this post.");
+              }
+              return data;
+            });
+        })
+        .then(function (data) {
+          closeShareSheet(false);
+          notify("Post shared.");
+          if (window.SnapgramMessages && data.panel_url) {
+            window.SnapgramMessages.openThread(data.panel_url, data.thread_url);
+          }
+        })
+        .catch(function (error) {
+          if (button) {
+            button.disabled = false;
+          }
+          notify(error.message || "Could not share this post.");
+        });
+    });
+
+    document.addEventListener("click", function (event) {
+      var trigger = event.target.closest
+        ? event.target.closest("[data-share-post-url]")
+        : null;
+      if (!trigger) {
+        return;
+      }
+      event.preventDefault();
+      openShareSheet(trigger.getAttribute("data-share-post-url"), trigger);
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !shareSheet.hidden) {
+        closeShareSheet(true);
       }
     });
   }

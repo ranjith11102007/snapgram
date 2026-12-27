@@ -36,7 +36,7 @@ def delete_post_image(image_field):
 
 # --- Like helpers ---
 
-from apps.posts.models import PostLike
+from .models import Post, PostLike, SavedPost
 
 
 def like_post(user, post):
@@ -85,6 +85,44 @@ def attach_like_state(posts, user):
         )
     for post in post_list:
         post.user_liked = post.pk in liked_ids
+    return post_list
+
+
+# --- Saved posts ---
+
+
+def save_post(user, post):
+    """Bookmark a post for *user*; returns (SavedPost, created)."""
+    return SavedPost.objects.get_or_create(user=user, post=post)
+
+
+def unsave_post(user, post):
+    """Remove *user*'s bookmark for *post*; returns deleted row count."""
+    deleted, _ = SavedPost.objects.filter(user=user, post=post).delete()
+    return deleted
+
+
+def is_saved(user, post):
+    """Return True if *user* has bookmarked *post*."""
+    if not user.is_authenticated:
+        return False
+    return SavedPost.objects.filter(user=user, post=post).exists()
+
+
+def attach_saved_state(posts, user):
+    """Attach user_saved to each post using one query for the whole page."""
+    post_list = list(posts)
+    if not post_list:
+        return post_list
+    saved_ids = set()
+    if user.is_authenticated:
+        saved_ids = set(
+            SavedPost.objects.filter(
+                user=user, post_id__in=[post.pk for post in post_list]
+            ).values_list("post_id", flat=True)
+        )
+    for post in post_list:
+        post.user_saved = post.pk in saved_ids
     return post_list
 
 

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block body_class %}page-profile page-saved{% endblock %}
+
+{% block title %}Saved posts &middot; SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="feed-layout saved-layout">
+    <div class="feed-intro">
+      <div>
+        <p class="eyebrow">Your collection</p>
+        <h1>Saved posts</h1>
+        <p class="muted">Photos you bookmarked for later. Only you can see this collection.</p>
+      </div>
+      <a class="btn btn--secondary" href="{% url 'accounts:profile_detail' username=user.username %}?tab=saved">View saved tab</a>
+    </div>
+
+    {% if posts %}
+      <div class="photo-grid">
+        {% for post in posts %}
+          {% include "posts/_photo_tile.html" %}
+        {% endfor %}
+      </div>
+      {% include "core/_pagination.html" %}
+    {% else %}
+      <div class="empty-state card">
+        <h2>No saved posts yet</h2>
+        <p>Tap the bookmark on any photo to keep it here for later.</p>
+        <a class="btn" href="{% url 'social:user_search' %}?tab=photos">Discover photos</a>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

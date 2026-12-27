@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.db.models import Count
 from django.utils.html import format_html
 
-from .models import Comment, Post, PostLike
+from .models import Comment, Post, PostLike, SavedPost
 
 
 @admin.register(Post)
@@ -56,6 +56,18 @@ class PostAdmin(admin.ModelAdmin):
 
 @admin.register(PostLike)
 class PostLikeAdmin(admin.ModelAdmin):
+    list_display = ("id", "user", "post", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("user__username", "post__caption")
+    raw_id_fields = ("user", "post")
+    date_hierarchy = "created_at"
+    ordering = ("-created_at",)
+    list_select_related = ("user", "post")
+    list_per_page = 50
+
+
+@admin.register(SavedPost)
+class SavedPostAdmin(admin.ModelAdmin):
     list_display = ("id", "user", "post", "created_at")
     list_filter = ("created_at",)
     search_fields = ("user__username", "post__caption")

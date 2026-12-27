@@ -1,0 +1,52 @@
+<div class="share-sheet-content">
+  <div class="share-sheet-head">
+    <div>
+      <p class="eyebrow">Send in a message</p>
+      <h2>Share post</h2>
+    </div>
+    <button type="button" class="messages-panel-close" data-share-close aria-label="Close share dialog">&times;</button>
+  </div>
+
+  <div class="share-post-preview">
+    {% if post.image %}
+      <img src="{{ post.image.url }}" alt="Photo by {{ post.author.username }}" loading="lazy">
+    {% endif %}
+    <div>
+      <strong>@{{ post.author.username }}</strong>
+      <p class="muted">{% if post.caption %}{{ post.caption|truncatechars:90 }}{% else %}Shared photo{% endif %}</p>
+    </div>
+  </div>
+
+  {% if people %}
+    <ul class="share-people-list">
+      {% for entry in people %}
+        <li class="share-person-row">
+          <span class="share-person-info">
+            <span class="avatar avatar--sm{% if not entry.user.profile.avatar %} avatar--placeholder{% endif %}" aria-hidden="true">
+              {% if entry.user.profile.avatar %}
+                <img src="{{ entry.user.profile.avatar.url }}" alt="">
+              {% else %}
+                {{ entry.user.profile.initials }}
+              {% endif %}
+            </span>
+            <span class="share-person-text">
+              <strong>{{ entry.user.profile.public_name }}</strong>
+              <span class="muted">@{{ entry.user.username }}{% if entry.is_recent and entry.preview %} &middot; {{ entry.preview|truncatechars:28 }}{% endif %}</span>
+            </span>
+          </span>
+          <form method="post" action="{% url 'chat:share' %}" class="inline-form share-person-form">
+            {% csrf_token %}
+            <input type="hidden" name="post" value="{{ post.pk }}">
+            <input type="hidden" name="username" value="{{ entry.user.username }}">
+            <button type="submit" class="btn btn--sm">Send</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="share-sheet-empty">
+      <p class="muted">Follow people or start a chat first, then come back to share this post.</p>
+      <a class="btn btn--secondary btn--sm" href="{% url 'chat:inbox' %}">Open messages</a>
+    </div>
+  {% endif %}
+</div>

@@ -14,6 +14,8 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from PIL import Image
 
+from apps.posts.models import Post, SavedPost
+
 from .models import Profile
 
 User = get_user_model()
@@ -426,3 +428,111 @@ class PasswordResetTests(TestCase):
         self.assertRedirects(reset_response, reverse("accounts:password_reset_complete"))
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password(new_password))
+
+
+class SettingsAndPasswordChangeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="alice", email="alice@example.com", password=PASSWORD
+        )
+
+    def test_settings_requires_login(self):
+        response = self.client.get(reverse("accounts:settings"))
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={reverse('accounts:settings')}",
+        )
+
+    def test_settings_shows_working_sections_and_counts(self):
+        post = Post.objects.create(
+            author=self.user,
+            caption="Saved setting photo",
+            image=make_avatar_upload("setting-photo.png"),
+        )
+        SavedPost.objects.create(user=self.user, post=post)
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("accounts:settings"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/settings.html")
+        self.assertContains(response, "Settings")
+        self.assertContains(response, "Edit profile")
+        self.assertContains(response, "Saved posts")
+        self.assertContains(response, "1 saved photo")
+        self.assertContains(response, "Appearance")
+        self.assertContains(response, 'data-theme-choice="system"')
+        self.assertContains(response, 'data-theme-choice="light"')
+        self.assertContains(response, 'data-theme-choice="dark"')
+        self.assertContains(response, "Change password")
+        self.assertContains(response, "Log out")
+        self.assertContains(response, reverse("accounts:profile_edit"))
+        self.assertContains(response, reverse("accounts:saved_posts"))
+        self.assertContains(response, reverse("accounts:password_change"))
+
+    def test_edit_profile_page_uses_grouped_preview_layout(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("accounts:profile_edit"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/profile_edit.html")
+        self.assertContains(response, "Edit profile")
+        self.assertContains(response, "Profile photo")
+        self.assertContains(response, "About you")
+        self.assertContains(response, "Save changes")
+        self.assertContains(response, "edit-profile-preview")
+        self.assertContains(response, reverse("accounts:settings"))
+
+    def test_password_change_requires_login(self):
+        response = self.client.get(reverse("accounts:password_change"))
+        self.assertRedirects(
+            response,
+            f"{reverse('accounts:login')}?next={reverse('accounts:password_change')}",
+        )
+
+    def test_password_change_form_renders(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("accounts:password_change"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "accounts/password_change.html")
+        self.assertContains(response, "Change password")
+        self.assertContains(response, 'name="old_password"')
+        self.assertContains(response, 'name="new_password1"')
+        self.assertContains(response, 'name="new_password2"')
+
+    def test_password_change_rejects_wrong_current_password(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse("accounts:password_change"),
+            {
+                "old_password": "Wrong!Pass2026",
+                "new_password1": "N3w!SecurePass2026",
+                "new_password2": "N3w!SecurePass2026",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["form"].errors)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_password_change_updates_password_and_redirects_to_settings(self):
+        self.client.force_login(self.user)
+        new_password = "N3w!SecurePass2026"
+        response = self.client.post(
+            reverse("accounts:password_change"),
+            {
+                "old_password": PASSWORD,
+                "new_password1": new_password,
+                "new_password2": new_password,
+            },
+        )
+        self.assertRedirects(
+            response, reverse("accounts:settings"), fetch_redirect_response=False
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(new_password))
+        self.assertFalse(self.user.check_password(PASSWORD))
+        messages = list(get_messages(response.wsgi_request))
+        self.assertTrue(
+            any("password has been updated" in str(message) for message in messages)
+        )
+        self.assertEqual(
+            self.client.get(reverse("accounts:settings")).status_code, 200
+        )

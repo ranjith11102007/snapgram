@@ -28,7 +28,14 @@ urlpatterns = [
         views.SnapgramPasswordResetCompleteView.as_view(),
         name="password_reset_complete",
     ),
+    path(
+        "accounts/password/",
+        views.SnapgramPasswordChangeView.as_view(),
+        name="password_change",
+    ),
     path("profile/", views.own_profile, name="own_profile"),
     path("profile/edit/", views.profile_edit, name="profile_edit"),
+    path("settings/", views.settings, name="settings"),
+    path("saved/", views.saved_posts, name="saved_posts"),
     path("u/<str:username>/", views.profile_detail, name="profile_detail"),
 ]

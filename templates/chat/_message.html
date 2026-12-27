@@ -1,7 +1,25 @@
 <li
-  class="chat-bubble{% if is_mine %} chat-bubble--mine{% endif %}"
+  class="chat-bubble{% if is_mine %} chat-bubble--mine{% endif %}{% if message.post %} chat-bubble--shared{% endif %}"
   data-message-id="{{ message.pk }}"
 >
-  <span class="chat-bubble-text">{{ message.text|linebreaksbr }}</span>
+  {% if message.post %}
+    <a class="chat-shared-post" href="{{ message.post.get_absolute_url }}">
+      <span class="chat-shared-post-image-wrap">
+        {% if message.post.image %}
+          <img class="chat-shared-post-image" src="{{ message.post.image.url }}" alt="Shared photo by {{ message.post.author.username }}" loading="lazy">
+        {% endif %}
+      </span>
+      <span class="chat-shared-post-copy">
+        <strong>@{{ message.post.author.username }}</strong>
+        <span class="chat-shared-post-caption">{% if message.post.caption %}{{ message.post.caption|truncatechars:90 }}{% else %}View shared photo{% endif %}</span>
+        <span class="chat-shared-post-cta">Open post</span>
+      </span>
+    </a>
+    {% if message.text and message.text != "Shared a post" %}
+      <span class="chat-bubble-text">{{ message.text|linebreaksbr }}</span>
+    {% endif %}
+  {% else %}
+    <span class="chat-bubble-text">{{ message.text|linebreaksbr }}</span>
+  {% endif %}
   <time class="chat-bubble-time" datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"g:i a" }}</time>
 </li>

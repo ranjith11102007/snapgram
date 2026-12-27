@@ -14,8 +14,8 @@ from django.views.decorators.http import require_POST
 
 from apps.accounts.models import Profile
 from apps.core.pagination import paginate
-from apps.posts.models import Post
-from apps.posts.services import attach_like_state
+from apps.posts.models import Post, SavedPost
+from apps.posts.services import attach_like_state, attach_saved_state
 from apps.social.models import Follow
 from apps.social.services import (
     follow_user,
@@ -184,7 +184,10 @@ def user_search(request):
         context.update(
             {
                 "page_obj": page_obj,
-                "photo_posts": attach_like_state(page_obj.object_list, request.user),
+                "photo_posts": attach_saved_state(
+                    attach_like_state(page_obj.object_list, request.user),
+                    request.user,
+                ),
                 "results": [],
                 "extra_query": urlencode({"tab": "photos"}),
             }
@@ -222,14 +225,34 @@ def profile_detail(request, username):
     following_count_val = following_count(user)
     followers_count_val = follower_count(user)
 
-    user_posts = (
-        Post.objects.filter(author=user)
-        .select_related("author__profile")
-        .annotate(
-            like_count=Count("likes", distinct=True),
-            comment_count=Count("comments", distinct=True),
+    active_tab = (
+        "saved"
+        if is_owner and request.GET.get("tab") == "saved"
+        else "posts"
+    )
+    if active_tab == "saved":
+        user_posts = (
+            Post.objects.filter(saves__user=user)
+            .select_related("author__profile")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                comment_count=Count("comments", distinct=True),
+            )
+            .order_by("-saves__created_at", "-pk")
         )
-        .order_by("-created_at", "-pk")
+    else:
+        user_posts = (
+            Post.objects.filter(author=user)
+            .select_related("author__profile")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                comment_count=Count("comments", distinct=True),
+            )
+            .order_by("-created_at", "-pk")
+        )
+    post_count = Post.objects.filter(author=user).count()
+    saved_count = (
+        SavedPost.objects.filter(user=user).count() if is_owner else 0
     )
     page_obj = paginate(request, user_posts)
 
@@ -240,8 +263,15 @@ def profile_detail(request, username):
             "profile_user": user,
             "profile": profile,
             "page_obj": page_obj,
-            "posts": attach_like_state(page_obj.object_list, request.user),
+            "posts": attach_saved_state(
+                attach_like_state(page_obj.object_list, request.user),
+                request.user,
+            ),
             "is_owner": is_owner,
+            "active_tab": active_tab,
+            "extra_query": "tab=saved" if active_tab == "saved" else "",
+            "post_count": post_count,
+            "saved_count": saved_count,
             "following": following,
             "following_count": following_count_val,
             "followers_count": followers_count_val,

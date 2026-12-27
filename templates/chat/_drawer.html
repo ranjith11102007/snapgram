@@ -2,7 +2,7 @@
   <ul class="messages-drawer-list">
     {% for row in conversations %}
       <li class="messages-drawer-row{% if row.unread_count %} messages-drawer-row--unread{% endif %}">
-        <a class="messages-drawer-link" href="{% url 'chat:thread' pk=row.conversation.pk %}">
+        <a class="messages-drawer-link" href="{% url 'chat:thread' pk=row.conversation.pk %}" data-chat-panel-url="{% url 'chat:thread_panel' pk=row.conversation.pk %}">
           <span class="avatar avatar--sm{% if not row.other_user.profile.avatar %} avatar--placeholder{% endif %}" aria-hidden="true">
             {% if row.other_user.profile.avatar %}
               <img src="{{ row.other_user.profile.avatar.url }}" alt="">
