@@ -2,8 +2,14 @@
 
 {% block title %}{% if user.is_authenticated %}Home{% else %}SNAPGRAM{% endif %} · Photos{% endblock %}
 
+{% block sidebar %}
+  {% include "core/_right_sidebar.html" %}
+{% endblock %}
+
 {% block content %}
-  <div class="feed-layout">
+  {% include "core/_stories_strip.html" %}
+
+  <div class="feed-layout feed-layout--home">
     <div class="feed-intro">
       <div>
         <h1>Latest photos</h1>

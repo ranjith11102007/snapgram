@@ -5,6 +5,7 @@
 {% block content %}
   <section class="form-card card">
     <h1>Edit profile</h1>
+    <p class="muted">Keep your SNAPGRAM profile looking like you.</p>
 
     <form method="post" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
@@ -15,12 +16,15 @@
       {% endif %}
 
       {% for field in form %}
-        <div class="form-row">
+        <div class="form-row{% if field.name == 'avatar' %} form-row--upload{% endif %}">
           <label for="{{ field.id_for_label }}">{{ field.label }}</label>
           {{ field }}
           {% if field.name == "avatar" %}
             {% if profile.avatar %}
-              <img class="avatar avatar--sm" src="{{ profile.avatar.url }}" alt="Current profile photo">
+              <div class="avatar-preview">
+                <img class="avatar avatar--sm" src="{{ profile.avatar.url }}" alt="Current profile photo">
+                <span class="muted">Current photo</span>
+              </div>
             {% endif %}
             <small class="help-text">JPEG, PNG, or WebP, up to 5 MB. Cropped to a 512×512 square.</small>
           {% endif %}

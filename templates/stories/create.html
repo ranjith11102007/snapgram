@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Add story · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <section class="form-card card">
+    <h1>Add to your story</h1>
+    <p class="muted">Share up to 3 photos. Your story disappears automatically after 24 hours.</p>
+
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <ul class="error-list" role="alert">
+          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+
+      {% for field in form %}
+        <div class="form-row{% if field.name == 'images' %} form-row--upload{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
+          {% for error in field.errors %}
+            <p class="field-error" role="alert">{{ error }}</p>
+          {% endfor %}
+        </div>
+      {% endfor %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn">Share story</button>
+        <a class="btn btn--secondary" href="{% url 'stories:list' %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

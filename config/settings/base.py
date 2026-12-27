@@ -55,6 +55,8 @@ INSTALLED_APPS = [
     "apps.posts",
     "apps.social",
     "apps.notifications",
+    "apps.stories",
+    "apps.chat",
 ]
 
 MIDDLEWARE = [
@@ -81,6 +83,8 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.notifications.context_processors.unread_notifications",
+                "apps.stories.context_processors.active_story_count",
+                "apps.chat.context_processors.unread_chat_count",
             ],
         },
     },

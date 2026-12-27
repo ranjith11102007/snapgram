@@ -1,0 +1,12 @@
+{% comment %}
+  Horizontal strip of real active stories. Never renders placeholder users.
+{% endcomment %}
+{% if story_authors %}
+  <section class="stories-strip" aria-label="Active stories">
+    <div class="stories-track">
+      {% for entry in story_authors %}
+        {% include "stories/_ring.html" with user=entry.user story=entry.story unseen=entry.unseen %}
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}

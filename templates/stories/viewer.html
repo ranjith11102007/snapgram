@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block body_class %}page-story-viewer{% endblock %}
+
+{% block title %}Story by @{{ story.author.username }} · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="story-viewer" data-story-viewer data-slide-count="{{ items|length }}">
+    {% csrf_token %}
+
+    <div class="story-progress" aria-hidden="true">
+      {% for item in items %}
+        <div class="story-progress-track"><div class="story-progress-bar"></div></div>
+      {% endfor %}
+    </div>
+
+    <header class="story-viewer-header">
+      <a class="story-viewer-author" href="{% url 'accounts:profile_detail' username=story.author.username %}">
+        {% if story.author.profile.avatar %}
+          <img class="avatar avatar--sm" src="{{ story.author.profile.avatar.url }}" alt="">
+        {% else %}
+          <span class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ story.author.profile.initials }}</span>
+        {% endif %}
+        <span>
+          <strong>@{{ story.author.username }}</strong>
+          <small>{{ story.created_at|date:"M j, g:i a" }} &middot; expires {{ story.expires_at|date:"g:i a" }}</small>
+        </span>
+      </a>
+      <a class="story-viewer-close" href="{% url 'stories:list' %}" aria-label="Close story">&times;</a>
+    </header>
+
+    <div class="story-slides">
+      {% for item in items %}
+        <section class="story-slide{% if forloop.first %} is-current{% endif %}" data-slide-index="{{ forloop.counter0 }}">
+          <img class="story-slide-image" src="{{ item.image.url }}" alt="Story photo{% if item.caption %}: {{ item.caption }}{% endif %}">
+          {% if item.caption %}<p class="story-slide-caption">{{ item.caption|linebreaksbr }}</p>{% endif %}
+        </section>
+      {% endfor %}
+    </div>
+
+    <button type="button" class="story-tap-zone story-tap-zone--prev" data-story-prev aria-label="Previous photo"></button>
+    <button type="button" class="story-tap-zone story-tap-zone--next" data-story-next aria-label="Next photo"></button>
+
+    <div class="story-viewer-controls">
+      <button type="button" class="story-nav-btn" data-story-prev aria-label="Previous photo">&lsaquo;</button>
+      <button type="button" class="story-nav-btn" data-story-next aria-label="Next photo">&rsaquo;</button>
+    </div>
+
+    {% if not is_owner %}
+      <div class="story-reactions" aria-label="React to this story">
+        {% for emoji in allowed_emojis %}
+          <form method="post" action="{% url 'stories:react' pk=story.pk %}" class="inline-form story-react-form">
+            {% csrf_token %}
+            <input type="hidden" name="emoji" value="{{ emoji }}">
+            <button type="submit" class="story-emoji-btn{% if my_reaction == emoji %} is-selected{% endif %}" aria-label="React with {{ emoji }}">{{ emoji }}</button>
+          </form>
+        {% endfor %}
+      </div>
+
+      <form method="post" action="{% url 'stories:reply' pk=story.pk %}" class="story-reply-form">
+        {% csrf_token %}
+        <label class="visually-hidden" for="story-reply-text">Reply to @{{ story.author.username }}</label>
+        <input
+          id="story-reply-text"
+          type="text"
+          name="text"
+          maxlength="500"
+          required
+          placeholder="Reply to @{{ story.author.username }}..."
+        >
+        <button type="submit" class="btn btn--sm">Send</button>
+      </form>
+    {% else %}
+      <div class="story-owner-panel card">
+        <h2 class="section-heading">Your story insights</h2>
+        <p class="muted">{{ story.views.count }} view{{ story.views.count|pluralize }} &middot; {{ reactions|length }} reaction{{ reactions|length|pluralize }} &middot; {{ story.replies.count }} reply{{ story.replies.count|pluralize }}</p>
+        {% if viewers %}
+          <p class="muted">Viewed by: {% for view in viewers %}{{ view.viewer.username }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        {% endif %}
+        {% if reactions %}
+          <p class="story-owner-reactions">{% for reaction in reactions %}<span title="{{ reaction.actor.username }}">{{ reaction.emoji }}</span>{% endfor %}</p>
+        {% endif %}
+        <div class="form-actions">
+          <a class="btn btn--secondary btn--sm" href="{% url 'stories:replies' %}">See replies</a>
+          <form method="post" action="{% url 'stories:delete' pk=story.pk %}" class="inline-form">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--danger btn--sm">Delete story</button>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <script src="{% static 'js/stories.js' %}" defer></script>
+{% endblock %}

@@ -7,11 +7,14 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from apps.accounts.models import Profile
+from apps.core.pagination import paginate
+from apps.posts.models import Post
+from apps.posts.services import attach_like_state
 from apps.social.models import Follow
 from apps.social.services import (
     follow_user,
@@ -88,27 +91,51 @@ def following_list(request, username):
 
 
 def user_search(request):
-    """Search users by username or display name, case-insensitively."""
+    """Discover real photos or search users by username / display name."""
     query = request.GET.get("q", "").strip()
-    users = User.objects.select_related("profile")
-    if query:
-        users = users.filter(
-            Q(username__icontains=query) | Q(profile__display_name__icontains=query)
-        ).order_by("username", "pk")
+    requested_tab = request.GET.get("tab")
+    if requested_tab in ("photos", "people"):
+        tab = requested_tab
     else:
-        users = users.none()
+        tab = "people" if query else "photos"
 
-    page_obj = Paginator(users, 10).get_page(request.GET.get("page"))
-    return render(
-        request,
-        "social/user_search.html",
-        {
-            "query": query,
-            "page_obj": page_obj,
-            "results": page_obj.object_list,
-            "extra_query": urlencode({"q": query}) if query else "",
-        },
-    )
+    context = {"query": query, "tab": tab}
+    if tab == "photos":
+        photos = (
+            Post.objects.select_related("author__profile")
+            .annotate(
+                like_count=Count("likes", distinct=True),
+                comment_count=Count("comments", distinct=True),
+            )
+            .order_by("-created_at", "-pk")
+        )
+        page_obj = paginate(request, photos)
+        context.update(
+            {
+                "page_obj": page_obj,
+                "photo_posts": attach_like_state(page_obj.object_list, request.user),
+                "results": [],
+                "extra_query": urlencode({"tab": "photos"}),
+            }
+        )
+    else:
+        users = User.objects.select_related("profile")
+        if query:
+            users = users.filter(
+                Q(username__icontains=query) | Q(profile__display_name__icontains=query)
+            ).order_by("username", "pk")
+        else:
+            users = users.none()
+
+        page_obj = Paginator(users, 10).get_page(request.GET.get("page"))
+        context.update(
+            {
+                "page_obj": page_obj,
+                "results": page_obj.object_list,
+                "extra_query": urlencode({"q": query}) if query else "",
+            }
+        )
+    return render(request, "social/user_search.html", context)
 
 
 def profile_detail(request, username):
@@ -124,12 +151,25 @@ def profile_detail(request, username):
     following_count_val = following_count(user)
     followers_count_val = follower_count(user)
 
+    user_posts = (
+        Post.objects.filter(author=user)
+        .select_related("author__profile")
+        .annotate(
+            like_count=Count("likes", distinct=True),
+            comment_count=Count("comments", distinct=True),
+        )
+        .order_by("-created_at", "-pk")
+    )
+    page_obj = paginate(request, user_posts)
+
     return render(
         request,
         "social/profile.html",
         {
             "profile_user": user,
             "profile": profile,
+            "page_obj": page_obj,
+            "posts": attach_like_state(page_obj.object_list, request.user),
             "is_owner": is_owner,
             "following": following,
             "following_count": following_count_val,

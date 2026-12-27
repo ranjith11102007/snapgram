@@ -9,17 +9,8 @@
 
   {% include "posts/_post_card.html" %}
 
-  <section class="post-engagement card">
-    <header class="section-heading">
-      <h2>Engagement</h2>
-    </header>
-
-    {% if is_post_owner %}
-      <div class="post-actions">
-        <a class="btn btn--secondary" href="{% url 'posts:edit' pk=post.pk %}">Edit post</a>
-        <a class="btn btn--danger" href="{% url 'posts:delete' pk=post.pk %}">Delete post</a>
-      </div>
-    {% endif %}
+  <section id="comments" class="post-engagement card">
+    <h2 class="visually-hidden">Engagement</h2>
 
     <div class="like-section">
       {% if user.is_authenticated %}
@@ -30,6 +21,8 @@
             type="submit"
             data-post-id="{{ post.pk }}"
             data-action="{% if user_liked %}unlike{% else %}like{% endif %}"
+            aria-label="{% if user_liked %}Unlike{% else %}Like{% endif %} post"
+            title="{% if user_liked %}Unlike{% else %}Like{% endif %}"
           >
             {% if user_liked %}
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -44,6 +37,13 @@
         </form>
       {% endif %}
       <span class="like-count">{{ like_count }}</span>
+
+      {% if is_post_owner %}
+        <div class="post-actions post-actions--inline">
+          <a class="btn btn--secondary btn--sm" href="{% url 'posts:edit' pk=post.pk %}">Edit post</a>
+          <a class="btn btn--danger btn--sm" href="{% url 'posts:delete' pk=post.pk %}">Delete post</a>
+        </div>
+      {% endif %}
     </div>
 
     <div class="comment-section">
@@ -52,7 +52,7 @@
         <form class="comment-form" action="{% url 'posts:add_comment' pk=post.pk %}" method="post">
           {% csrf_token %}
           <textarea name="text" class="comment-textarea" rows="2" placeholder="Add a comment..." maxlength="1000" required></textarea>
-          <button type="submit" class="btn btn--secondary">Post</button>
+          <button type="submit" class="btn btn--sm">Post</button>
         </form>
       {% endif %}
 

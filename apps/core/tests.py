@@ -142,9 +142,12 @@ class HomeFeedTests(FeedTestCase):
                 self.client.force_login(self.alice)
             else:
                 self.client.logout()
-            # Authenticated requests add two constant queries: the Phase 6
-            # unread notification count in the nav and the page's liked IDs.
-            with self.assertNumQueries(6 if login else 2) as ctx:
+            # Constant queries beyond the two feed queries: active stories
+            # (all visitors), plus the unread notification count, unread chat
+            # count, unseen-story nav badge, liked IDs, viewer profile, and
+            # bounded suggested users (authenticated visitors). None scale
+            # with the number of posts.
+            with self.assertNumQueries(11 if login else 3) as ctx:
                 self.client.get(reverse("core:home"))
             return len(ctx.captured_queries)
 
@@ -508,3 +511,35 @@ class Phase7SecurityCoverageTests(FeedTestCase):
                 secure=True,
             )
             self.assertContains(confirm, "invalid", status_code=200)
+
+
+class AppShellLayoutTests(FeedTestCase):
+    def test_left_sidebar_and_bottom_nav_present_on_home(self):
+        response = self.client.get(reverse("core:home"))
+        self.assertContains(response, 'class="app-sidebar"')
+        self.assertContains(response, 'class="mobile-bottom-nav"')
+        self.assertContains(response, "Discover")
+        self.assertContains(response, 'aria-label="Home"')
+
+    def test_right_sidebar_shows_real_suggestions_and_excludes_self(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("core:home"))
+        self.assertContains(response, "Suggested for you")
+        self.assertContains(response, reverse("social:profile_detail", args=["bob"]))
+        self.assertEqual(
+            [u.pk for u in response.context["suggested_users"]], [self.bob.pk]
+        )
+
+        follow_user(self.alice, self.bob)
+        response = self.client.get(reverse("core:home"))
+        self.assertEqual(list(response.context["suggested_users"]), [])
+
+    def test_anonymous_home_does_not_show_suggestions(self):
+        response = self.client.get(reverse("core:home"))
+        self.assertNotContains(response, "Suggested for you")
+        self.assertContains(response, "A brighter way to share")
+
+    def test_stories_strip_has_no_placeholder_content(self):
+        response = self.client.get(reverse("core:home"))
+        self.assertEqual(response.context["story_authors"], [])
+        self.assertNotContains(response, 'class="stories-strip"')

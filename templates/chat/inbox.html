@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Chat · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="chat-layout">
+    <div class="feed-intro">
+      <div>
+        <h1>Chat</h1>
+        <p class="muted">Direct messages with people on SNAPGRAM.</p>
+      </div>
+    </div>
+
+    <form class="card search-form chat-start-form" method="post" action="{% url 'chat:start' %}">
+      {% csrf_token %}
+      <label for="chat-start-username">Start a conversation</label>
+      <div class="search-form-row">
+        <input
+          id="chat-start-username"
+          type="text"
+          name="username"
+          maxlength="150"
+          required
+          placeholder="Enter a username"
+          autocomplete="off"
+        >
+        <button type="submit" class="btn">Start chat</button>
+      </div>
+    </form>
+
+    <section class="card chat-section" aria-label="Conversations">
+      <h2 class="section-heading">Messages</h2>
+      {% if conversations %}
+        <ul class="chat-list">
+          {% for row in conversations %}
+            <li class="chat-row{% if row.unread_count %} chat-row--unread{% endif %}">
+              <a class="chat-row-link" href="{% url 'chat:thread' pk=row.conversation.pk %}">
+                <span class="avatar avatar--sm{% if not row.other_user.profile.avatar %} avatar--placeholder{% endif %}" aria-hidden="true">
+                  {% if row.other_user.profile.avatar %}
+                    <img src="{{ row.other_user.profile.avatar.url }}" alt="">
+                  {% else %}
+                    {{ row.other_user.profile.initials }}
+                  {% endif %}
+                </span>
+                <span class="chat-row-body">
+                  <span class="chat-row-top">
+                    <strong>@{{ row.other_user.username }}</strong>
+                    <small class="muted">{{ row.conversation.updated_at|date:"M j, g:i a" }}</small>
+                  </span>
+                  <span class="chat-row-preview muted">
+                    {% if row.last_message %}
+                      {% if row.last_message.sender_id == user.pk %}You: {% endif %}{{ row.last_message.text|truncatechars:100 }}
+                    {% else %}
+                      Start the conversation
+                    {% endif %}
+                  </span>
+                </span>
+                {% if row.unread_count %}
+                  <span class="notification-badge" aria-label="Unread messages">{{ row.unread_count }}</span>
+                {% endif %}
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state">
+          <h3>No conversations yet</h3>
+          <p>Enter a username above or pick someone below to send your first message.</p>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card chat-section" aria-label="People to message">
+      <h2 class="section-heading">People you follow</h2>
+      {% if contacts %}
+        <ul class="chat-contacts">
+          {% for person in contacts %}
+            <li class="chat-contact-row">
+              <a class="person-info" href="{% url 'accounts:profile_detail' username=person.username %}">
+                <span class="avatar avatar--sm{% if not person.profile.avatar %} avatar--placeholder{% endif %}" aria-hidden="true">
+                  {% if person.profile.avatar %}
+                    <img src="{{ person.profile.avatar.url }}" alt="">
+                  {% else %}
+                    {{ person.profile.initials }}
+                  {% endif %}
+                </span>
+                <span>
+                  <strong>{{ person.profile.public_name }}</strong>
+                  <span class="muted">@{{ person.username }}</span>
+                </span>
+              </a>
+              <form method="post" action="{% url 'chat:start' %}" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="username" value="{{ person.username }}">
+                <button type="submit" class="btn btn--secondary btn--sm">Message</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state">
+          <p>Follow people to see them here, or start a chat by username above.</p>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

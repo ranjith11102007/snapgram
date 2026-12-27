@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}@{{ other_user.username }} · Chat · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div
+    class="chat-thread"
+    data-chat-thread
+    data-poll-url="{% url 'chat:poll' pk=conversation.pk %}"
+    data-send-url="{% url 'chat:send' pk=conversation.pk %}"
+    data-after="{{ after }}"
+  >
+    {% csrf_token %}
+
+    <header class="card chat-thread-header">
+      <a class="btn btn--icon" href="{% url 'chat:inbox' %}" aria-label="Back to messages" title="Back to messages">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 18-6-6 6-6"/>
+        </svg>
+      </a>
+      <a class="chat-thread-person" href="{% url 'accounts:profile_detail' username=other_user.username %}">
+        <span class="avatar avatar--sm{% if not other_user.profile.avatar %} avatar--placeholder{% endif %}" aria-hidden="true">
+          {% if other_user.profile.avatar %}
+            <img src="{{ other_user.profile.avatar.url }}" alt="">
+          {% else %}
+            {{ other_user.profile.initials }}
+          {% endif %}
+        </span>
+        <span>
+          <strong>{{ other_user.profile.public_name }}</strong>
+          <span class="muted">@{{ other_user.username }}</span>
+        </span>
+      </a>
+      <span class="chat-poll-status muted" data-chat-status>Live</span>
+    </header>
+
+    <ol class="chat-messages" data-chat-messages aria-live="polite">
+      {% for message in messages %}
+        {% if message.sender_id == user.pk %}
+          {% include "chat/_message.html" with message=message is_mine=True %}
+        {% else %}
+          {% include "chat/_message.html" with message=message is_mine=False %}
+        {% endif %}
+      {% endfor %}
+    </ol>
+
+    {% if not messages %}
+      <div class="empty-state card chat-empty">
+        <h2>Say hello to @{{ other_user.username }}</h2>
+        <p>Messages appear here as soon as someone writes.</p>
+      </div>
+    {% endif %}
+
+    <form class="card chat-composer" method="post" action="{% url 'chat:send' pk=conversation.pk %}" novalidate>
+      {% csrf_token %}
+      <label class="visually-hidden" for="chat-message-text">Message</label>
+      <textarea
+        id="chat-message-text"
+        name="text"
+        rows="2"
+        maxlength="2000"
+        required
+        placeholder="Message @{{ other_user.username }}..."
+      ></textarea>
+      <button type="submit" class="btn">Send</button>
+    </form>
+  </div>
+
+  <script src="{% static 'js/chat.js' %}" defer></script>
+{% endblock %}

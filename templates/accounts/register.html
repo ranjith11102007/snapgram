@@ -1,34 +1,88 @@
 {% extends "base.html" %}
+{% load static %}
+
+{% block body_class %}page-auth{% endblock %}
 
 {% block title %}Sign up · SNAPGRAM{% endblock %}
 
 {% block content %}
-  <section class="auth-card card">
-    <h1>Create your SNAPGRAM account</h1>
-    <p class="muted">Share photos and connect with people.</p>
-
-    <form method="post" novalidate>
-      {% csrf_token %}
-      {% if form.non_field_errors %}
-        <ul class="error-list" role="alert">
-          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
-        </ul>
-      {% endif %}
-
-      {% for field in form %}
-        <div class="form-row">
-          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {{ field }}
-          {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
-          {% for error in field.errors %}
-            <p class="field-error" role="alert">{{ error }}</p>
-          {% endfor %}
+  <div class="auth-layout">
+    <aside class="auth-visual" aria-label="About SNAPGRAM">
+      <div class="auth-visual-head">
+        <div class="brand-group">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+          </span>
+          <a class="brand" href="/">SNAPGRAM</a>
         </div>
-      {% endfor %}
+        <span class="auth-badge">Your visual journal</span>
+        <h2 class="auth-visual-title">Share your world,<br><span>your way.</span></h2>
+        <p class="auth-visual-copy">Join SNAPGRAM to post the photos you love, discover new perspectives, and build a feed that feels like you.</p>
+      </div>
 
-      <button type="submit" class="btn btn--block">Sign up</button>
-    </form>
+      <div class="auth-gallery" aria-hidden="true">
+        <div class="auth-tile auth-tile--2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-4.4-9.2-8.4A5 5 0 0 1 12 6a5 5 0 0 1 9.2 6.6C19 16.6 12 21 12 21z"/></svg>
+        </div>
+        <div class="auth-tile auth-tile--1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 16-5-5-9 9"/></svg>
+        </div>
+        <div class="auth-tile auth-tile--3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        </div>
+      </div>
 
-    <p class="muted form-footer">Already have an account? <a href="{% url 'accounts:login' %}">Log in</a></p>
-  </section>
+      <div class="auth-features">
+        <span>Free forever</span>
+        <span>Private control</span>
+        <span>Every device</span>
+      </div>
+    </aside>
+
+    <div class="auth-form-side">
+      <section class="auth-card card">
+        <div class="brand-group auth-mobile-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+          </span>
+          <a class="brand" href="/">SNAPGRAM</a>
+        </div>
+
+        <h1>Create your SNAPGRAM account</h1>
+        <p class="muted">Share photos and connect with people.</p>
+
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% if form.non_field_errors %}
+            <ul class="error-list" role="alert">
+              {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+
+          {% for field in form %}
+            <div class="form-row">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
+              {% for error in field.errors %}
+                <p class="field-error" role="alert">{{ error }}</p>
+              {% endfor %}
+            </div>
+          {% endfor %}
+
+          <button type="submit" class="btn btn--block">Sign up</button>
+        </form>
+
+        <div class="auth-divider">or</div>
+
+        <p class="muted form-footer">Already have an account? <a href="{% url 'accounts:login' %}">Log in</a></p>
+      </section>
+    </div>
+  </div>
 {% endblock %}

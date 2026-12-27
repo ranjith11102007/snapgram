@@ -17,6 +17,8 @@ urlpatterns = [
     path("posts/", include("apps.posts.urls")),
     path("u/", include("apps.social.urls")),
     path("notifications/", include("apps.notifications.urls")),
+    path("stories/", include("apps.stories.urls")),
+    path("chat/", include("apps.chat.urls")),
     path("", include("apps.accounts.urls")),
     path("", include("apps.core.urls")),
 ]

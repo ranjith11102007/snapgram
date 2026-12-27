@@ -17,16 +17,10 @@
     {% if page_obj %}
       <div class="feed-list">
         {% for followed in page_obj.object_list %}
-          <article class="post-card card" style="grid-template-columns: auto 1fr auto;">
-            <div class="post-author-info">
-              <a class="post-author-name" href="{% url 'social:profile_detail' username=followed.username %}">
-                {{ followed.profile.public_name }}
-              </a>
-              <span class="muted">@{{ followed.username }}</span>
-            </div>
+          <article class="card person-row">
             {% if followed.profile.avatar %}
               <img
-                class="avatar avatar--sm post-image"
+                class="avatar avatar--sm"
                 src="{{ followed.profile.avatar.url }}"
                 alt="Profile photo of {{ followed.username }}"
               >
@@ -35,7 +29,13 @@
                 {{ followed.profile.initials }}
               </div>
             {% endif %}
-            <time class="post-timestamp muted" datetime="{{ followed.date_joined|date:'c' }}">
+            <div class="person-info">
+              <a class="post-author-name" href="{% url 'social:profile_detail' username=followed.username %}">
+                {{ followed.profile.public_name }}
+              </a>
+              <span class="muted">@{{ followed.username }}</span>
+            </div>
+            <time class="person-date muted" datetime="{{ followed.date_joined|date:'c' }}">
               {{ followed.date_joined|date:"M j, Y" }}
             </time>
           </article>

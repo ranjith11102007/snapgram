@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Stories · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="stories-page">
+    <div class="feed-intro">
+      <div>
+        <h1>Stories</h1>
+        <p class="muted">Moments from people on SNAPGRAM — gone after 24 hours.</p>
+      </div>
+      <a class="btn" href="{% url 'stories:create' %}">Add story</a>
+    </div>
+
+    {% if story_authors %}
+      <section class="card stories-gallery" aria-label="Active stories">
+        <div class="stories-track stories-track--large">
+          {% for entry in story_authors %}
+            {% include "stories/_ring.html" with user=entry.user story=entry.story unseen=entry.unseen %}
+          {% endfor %}
+        </div>
+      </section>
+    {% else %}
+      <div class="empty-state card">
+        <h2>No active stories</h2>
+        <p>Stories shared by people on SNAPGRAM appear here for 24 hours.</p>
+        <a class="btn" href="{% url 'stories:create' %}">Share your first story</a>
+      </div>
+    {% endif %}
+
+    {% if own_stories %}
+      <section class="card stories-manage" aria-label="Your active stories">
+        <h2 class="section-heading">Your stories</h2>
+        <ul class="story-manage-list">
+          {% for entry in own_stories %}
+            <li class="story-manage-row">
+              <a href="{% url 'stories:view' pk=entry.story.pk %}">{{ entry.story.created_at|date:"M j, Y, g:i a" }}</a>
+              <span class="muted">{{ entry.story.items_count }} photo{{ entry.story.items_count|pluralize }} &middot; {{ entry.story.views_count }} view{{ entry.story.views_count|pluralize }} &middot; expires {{ entry.story.expires_at|date:"g:i a" }}</span>
+              <form method="post" action="{% url 'stories:delete' pk=entry.story.pk %}" class="inline-form">
+                {% csrf_token %}
+                <button type="submit" class="btn btn--danger btn--sm">Delete</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+
+    <div class="stories-links">
+      <a class="btn btn--secondary" href="{% url 'stories:replies' %}">Story replies{% if received_replies %} ({{ received_replies|length }}){% endif %}</a>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Story replies · SNAPGRAM{% endblock %}
+
+{% block content %}
+  <div class="feed-layout">
+    <div class="feed-intro">
+      <div>
+        <h1>Story replies</h1>
+        <p class="muted">Only you can see replies to your active stories.</p>
+      </div>
+      <a class="btn btn--secondary" href="{% url 'stories:list' %}">Back to stories</a>
+    </div>
+
+    {% if replies %}
+      <ul class="feed-list story-replies-list">
+        {% for reply in replies %}
+          <li class="card story-reply-item">
+            <div class="person-info">
+              <a class="post-author-name" href="{% url 'accounts:profile_detail' username=reply.actor.username %}">@{{ reply.actor.username }}</a>
+              <span class="muted">replied to your story from {{ reply.story.created_at|date:"M j, g:i a" }}</span>
+            </div>
+            <p class="story-reply-text">{{ reply.text|linebreaksbr }}</p>
+            <time class="muted" datetime="{{ reply.created_at|date:'c' }}">{{ reply.created_at|date:"M j, Y, g:i a" }}</time>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty-state card">
+        <h2>No replies yet</h2>
+        <p>Replies to your active stories will appear here.</p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -3,45 +3,192 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#09090b">
+    <meta name="color-scheme" content="dark">
     <title>{% block title %}SNAPGRAM{% endblock %}</title>
+    <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
     <link rel="stylesheet" href="{% static 'css/base.css' %}">
   </head>
-  <body>
-    <header class="site-header">
-      <div class="container header-inner">
-        <a class="brand" href="{% url 'core:home' %}">SNAPGRAM</a>
-        <nav class="site-nav" aria-label="Main navigation">
-          <a href="{% url 'core:home' %}">Home</a>
-          <a href="{% url 'social:user_search' %}">Discover</a>
+  <body class="{% block body_class %}{% endblock %}">
+    <div class="app-shell">
+      <aside class="app-sidebar" aria-label="Primary navigation">
+        <div class="brand-group sidebar-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+          </span>
+          <a class="brand" href="/">SNAPGRAM</a>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Main navigation">
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+            </svg>
+            <a href="/">Home</a>
+          </span>
+          <span class="nav-item">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5"/>
+            </svg>
+            <a href="{% url 'social:user_search' %}">Discover</a>
+          </span>
           {% if user.is_authenticated %}
-            <a href="{% url 'notifications:list' %}">Notifications <span class="notification-badge" aria-label="Unread notifications">{{ unread_notification_count }}</span></a>
-            <a href="{% url 'posts:create' %}">New post</a>
-            <a href="{% url 'accounts:profile_detail' username=user.username %}">Profile</a>
-            <a href="{% url 'accounts:profile_edit' %}">Edit profile</a>
-            <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
-              {% csrf_token %}
-              <button type="submit" class="link-button">Log out</button>
-            </form>
+            <span class="nav-item">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+              </svg>
+              <a href="{% url 'stories:list' %}">Stories {% if active_story_count %}<span class="story-count" aria-label="Unseen stories">{{ active_story_count }}</span>{% endif %}</a>
+            </span>
+            <span class="nav-item">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>
+              </svg>
+              <a href="{% url 'chat:inbox' %}">Chat {% if chat_unread_count %}<span class="story-count" aria-label="Unread messages">{{ chat_unread_count }}</span>{% endif %}</a>
+            </span>
+            <span class="nav-item">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+              </svg>
+              <a href="{% url 'notifications:list' %}">Notifications <span class="notification-badge" aria-label="Unread notifications">{{ unread_notification_count }}</span></a>
+            </span>
+            <a class="btn sidebar-cta" href="{% url 'posts:create' %}">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              New post
+            </a>
+            <a class="nav-item" href="{% url 'accounts:profile_detail' username=user.username %}">
+              <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4"/>
+                <path d="M4 21a8 8 0 0 1 16 0"/>
+              </svg>
+              Profile
+            </a>
+            <span class="sidebar-secondary">
+              <a href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+              <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
+                {% csrf_token %}
+                <button type="submit" class="link-button">Log out</button>
+              </form>
+            </span>
           {% else %}
             <a href="{% url 'accounts:login' %}">Log in</a>
-            <a href="{% url 'accounts:register' %}">Sign up</a>
+            <a class="btn sidebar-cta" href="{% url 'accounts:register' %}">Sign up</a>
           {% endif %}
         </nav>
-      </div>
-    </header>
+      </aside>
 
-    <main class="container site-main">
-      {% if messages %}
-        <ul class="messages" aria-live="polite">
-          {% for message in messages %}
-            <li class="message message--{{ message.tags }}">{{ message }}</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-      {% block content %}{% endblock %}
-    </main>
+      <header class="mobile-header">
+        <div class="brand-group">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+          </span>
+          <a class="brand" href="/">SNAPGRAM</a>
+        </div>
+        <div class="mobile-header-actions">
+          {% if user.is_authenticated %}
+            <a class="mobile-icon-link" href="{% url 'stories:list' %}" aria-label="Stories">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+              </svg>
+              {% if active_story_count %}<span class="notification-dot" aria-hidden="true"></span>{% endif %}
+            </a>
+            <a class="mobile-icon-link" href="{% url 'notifications:list' %}" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+                <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+              </svg>
+              {% if unread_notification_count %}<span class="notification-dot" aria-hidden="true"></span>{% endif %}
+            </a>
+            <a class="mobile-icon-link" href="{% url 'accounts:profile_detail' username=user.username %}" aria-label="Your profile">
+              <span class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ user.username|slice:":1"|upper }}</span>
+            </a>
+          {% else %}
+            <a class="btn btn--sm" href="{% url 'accounts:login' %}">Log in</a>
+          {% endif %}
+        </div>
+      </header>
 
+      <main class="app-main">
+        {% if messages %}
+          <ul class="messages" aria-live="polite">
+            {% for message in messages %}
+              <li class="message message--{{ message.tags }}">{{ message }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        <div class="app-content-grid">
+          <div class="app-center">
+            {% block content %}{% endblock %}
+          </div>
+          <aside class="app-right" aria-label="Suggested people">
+            {% block sidebar %}{% endblock %}
+          </aside>
+        </div>
+      </main>
+
+      <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+        <a href="/" class="mobile-tab" aria-label="Home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
+          </svg>
+          <span>Home</span>
+        </a>
+        <a href="{% url 'social:user_search' %}" class="mobile-tab" aria-label="Discover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m20 20-3.5-3.5"/>
+          </svg>
+          <span>Discover</span>
+        </a>
+        {% if user.is_authenticated %}
+          <a href="{% url 'posts:create' %}" class="mobile-tab mobile-tab--create" aria-label="New post">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="5"/>
+              <path d="M12 8v8M8 12h8"/>
+            </svg>
+            <span>Create</span>
+          </a>
+          <a href="{% url 'chat:inbox' %}" class="mobile-tab" aria-label="Chat">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>
+            </svg>
+            {% if chat_unread_count %}<span class="notification-dot" aria-hidden="true"></span>{% endif %}
+            <span>Chat</span>
+          </a>
+          <a href="{% url 'accounts:profile_detail' username=user.username %}" class="mobile-tab" aria-label="Profile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M4 21a8 8 0 0 1 16 0"/>
+            </svg>
+            <span>Profile</span>
+          </a>
+        {% else %}
+          <a href="{% url 'accounts:register' %}" class="mobile-tab" aria-label="Sign up">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M4 21a8 8 0 0 1 16 0"/>
+            </svg>
+            <span>Sign up</span>
+          </a>
+        {% endif %}
+      </nav>
+
+      <footer class="site-footer">
+        <div class="container">SNAPGRAM &middot; Share the moment.</div>
+      </footer>
+    </div>
+
+    <script src="{% static 'js/app.js' %}" defer></script>
     {% block scripts %}{% endblock %}
   </body>
 </html>

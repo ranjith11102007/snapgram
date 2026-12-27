@@ -6,19 +6,21 @@
   <div class="profile-layout">
     <article class="profile-card card">
       <div class="profile-header">
-        {% if profile.avatar %}
-          <img
-            class="avatar avatar--lg"
-            src="{{ profile.avatar.url }}"
-            alt="Profile photo of {{ profile_user.username }}"
-            width="120"
-            height="120"
-          >
-        {% else %}
-          <div class="avatar avatar--lg avatar--placeholder" aria-label="No profile photo for {{ profile_user.username }}">
-            {{ profile.initials }}
-          </div>
-        {% endif %}
+        <span class="avatar-ring">
+          {% if profile.avatar %}
+            <img
+              class="avatar avatar--lg"
+              src="{{ profile.avatar.url }}"
+              alt="Profile photo of {{ profile_user.username }}"
+              width="120"
+              height="120"
+            >
+          {% else %}
+            <div class="avatar avatar--lg avatar--placeholder" aria-label="No profile photo for {{ profile_user.username }}">
+              {{ profile.initials }}
+            </div>
+          {% endif %}
+        </span>
 
         <div class="profile-identity">
           <h1>{{ profile.public_name }}</h1>
@@ -28,11 +30,40 @@
               <a class="btn" href="{% url 'posts:create' %}">New post</a>
               <a class="btn btn--secondary" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
             </div>
+          {% elif following %}
+            <div class="profile-actions">
+              <button class="btn btn--secondary follow-button" data-action="unfollow" data-user="{{ profile_user.username }}">
+                Unfollow
+              </button>
+              <span class="muted follow-count">{{ followers_count }} followers</span>
+            </div>
+          {% else %}
+            <div class="profile-actions">
+              <button class="btn follow-button" data-action="follow" data-user="{{ profile_user.username }}">
+                Follow
+              </button>
+              <span class="muted follow-count">{{ followers_count }} followers</span>
+            </div>
           {% endif %}
         </div>
       </div>
 
       {% if profile.bio %}<p class="profile-bio">{{ profile.bio|linebreaksbr }}</p>{% endif %}
+
+      <div class="profile-stats">
+        <div class="stat">
+          <span class="stat-value">{{ page_obj.paginator.count }}</span>
+          <span class="stat-label">Posts</span>
+        </div>
+        <a class="stat" href="{% url 'social:followers_list' username=profile_user.username %}">
+          <span class="stat-value">{{ followers_count }}</span>
+          <span class="stat-label">Followers</span>
+        </a>
+        <a class="stat" href="{% url 'social:following_list' username=profile_user.username %}">
+          <span class="stat-value">{{ following_count }}</span>
+          <span class="stat-label">Following</span>
+        </a>
+      </div>
 
       <dl class="profile-meta">
         {% if profile.location %}
@@ -45,32 +76,15 @@
           </div>
         {% endif %}
         <div><dt>Joined</dt><dd>{{ profile_user.date_joined|date:"F j, Y" }}</dd></div>
-        <div>
-          {% if not is_owner %}
-            {% if following %}
-              <button class="btn btn--secondary follow-button" data-action="unfollow" data-user="{{ profile_user.username }}">
-                Unfollow
-              </button>
-            {% else %}
-              <button class="btn follow-button" data-action="follow" data-user="{{ profile_user.username }}">
-                Follow
-              </button>
-            {% endif %}
-            <span class="muted follow-count">
-              {% if following %}{{ following_count }}{% else %}Followers{% endif %}
-              {% if following %} following{% else %} followers{% endif %}
-            </span>
-          {% endif %}
-        </div>
       </dl>
     </article>
 
     <section class="profile-posts" aria-label="Posts by {{ profile_user.username }}">
       <h2 class="section-heading">Posts</h2>
       {% if posts %}
-        <div class="feed-list">
+        <div class="photo-grid">
           {% for post in posts %}
-            {% include "posts/_post_card.html" %}
+            {% include "posts/_photo_tile.html" %}
           {% endfor %}
         </div>
         {% include "core/_pagination.html" %}
@@ -95,7 +109,7 @@
           var action = this.getAttribute('data-action');
           var user = this.getAttribute('data-user');
           var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-          
+
           fetch('/u/' + user + '/follow/', {
             method: 'POST',
             headers: {

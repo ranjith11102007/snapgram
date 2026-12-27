@@ -1,0 +1,54 @@
+{% if user.is_authenticated %}
+  <div class="sidebar-stack">
+    <section class="card sidebar-user-card" aria-label="Your account">
+      <div class="sidebar-user-top">
+        {% if user.profile.avatar %}
+          <img class="avatar avatar--sm" src="{{ user.profile.avatar.url }}" alt="Your profile photo">
+        {% else %}
+          <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ user.profile.initials }}</div>
+        {% endif %}
+        <div class="person-info">
+          <a class="post-author-name" href="{% url 'accounts:profile_detail' username=user.username %}">{{ user.username }}</a>
+          <span class="muted">{{ user.profile.public_name }}</span>
+        </div>
+      </div>
+      <div class="sidebar-user-actions">
+        <a class="btn btn--secondary btn--sm" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+        <a class="btn btn--sm" href="{% url 'posts:create' %}">New post</a>
+      </div>
+    </section>
+
+    {% if suggested_users %}
+      <section class="card sidebar-suggestions" aria-label="Suggested users">
+        <h2 class="sidebar-heading">Suggested for you</h2>
+        <ul class="suggestion-list">
+          {% for person in suggested_users %}
+            <li class="suggestion-row">
+              {% if person.profile.avatar %}
+                <img class="avatar avatar--sm" src="{{ person.profile.avatar.url }}" alt="Profile photo of {{ person.username }}">
+              {% else %}
+                <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ person.profile.initials }}</div>
+              {% endif %}
+              <div class="person-info">
+                <a class="post-author-name" href="{% url 'social:profile_detail' username=person.username %}">{{ person.username }}</a>
+                <span class="muted">{{ person.profile.public_name }}</span>
+              </div>
+              <a class="btn btn--secondary btn--sm" href="{% url 'social:profile_detail' username=person.username %}">View</a>
+            </li>
+          {% endfor %}
+        </ul>
+        <a class="sidebar-more" href="{% url 'social:user_search' %}">Discover more people</a>
+      </section>
+    {% endif %}
+  </div>
+{% else %}
+  <section class="card sidebar-stack-card" aria-label="About SNAPGRAM">
+    <div class="auth-badge">SNAPGRAM</div>
+    <h2 style="margin-top: 0.85rem;">A brighter way to share</h2>
+    <p class="muted">Discover new perspectives, follow people you care about, and keep your favorite moments in one place.</p>
+    <div class="form-actions" style="margin-top: 1rem;">
+      <a class="btn btn--secondary btn--sm" href="{% url 'social:user_search' %}">Discover people</a>
+      <a class="btn btn--sm" href="{% url 'accounts:register' %}">Join now</a>
+    </div>
+  </section>
+{% endif %}

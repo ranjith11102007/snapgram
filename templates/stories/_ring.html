@@ -1,0 +1,17 @@
+{% comment %}
+  Circular story avatar. Expects: user (User), story (Story), unseen (bool).
+{% endcomment %}
+<a
+  class="story-ring{% if unseen %} story-ring--unseen{% else %} story-ring--seen{% endif %}"
+  href="{% url 'stories:view' pk=story.pk %}"
+  aria-label="View story from {{ user.username }}"
+>
+  <span class="story-ring-border">
+    {% if user.profile.avatar %}
+      <img class="avatar avatar--story" src="{{ user.profile.avatar.url }}" alt="">
+    {% else %}
+      <span class="avatar avatar--story avatar--placeholder" aria-hidden="true">{{ user.profile.initials }}</span>
+    {% endif %}
+  </span>
+  <span class="story-label">{% if story.author_id == request.user.pk %}Your story{% else %}{{ user.username }}{% endif %}</span>
+</a>

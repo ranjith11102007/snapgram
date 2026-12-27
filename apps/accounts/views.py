@@ -20,6 +20,7 @@ from django.urls import reverse_lazy
 from apps.core.pagination import paginate
 from apps.posts.models import Post
 from apps.posts.services import attach_like_state
+from apps.social.services import follower_count, following_count, is_following
 
 from .forms import ProfileEditForm, RegistrationForm
 from .models import Profile, User
@@ -84,10 +85,14 @@ def profile_detail(request, username):
     user_posts = (
         Post.objects.filter(author=user)
         .select_related("author__profile")
-        .annotate(like_count=Count("likes"))
+        .annotate(
+            like_count=Count("likes", distinct=True),
+            comment_count=Count("comments", distinct=True),
+        )
         .order_by("-created_at", "-pk")
     )
     page_obj = paginate(request, user_posts)
+    is_owner = request.user.is_authenticated and request.user.pk == user.pk
     return render(
         request,
         "accounts/profile.html",
@@ -96,7 +101,10 @@ def profile_detail(request, username):
             "profile": profile,
             "page_obj": page_obj,
             "posts": attach_like_state(page_obj.object_list, request.user),
-            "is_owner": request.user.is_authenticated and request.user.pk == user.pk,
+            "is_owner": is_owner,
+            "following": is_following(request.user, user),
+            "followers_count": follower_count(user),
+            "following_count": following_count(user),
         },
     )
 
