@@ -1,9 +1,22 @@
-"""Forms for photo story creation and direct story replies."""
+"""Forms for photo/video story creation and direct story replies."""
+
+import json
 
 from django import forms
 
 from apps.core.image_utils import MAX_IMAGE_BYTES
-from apps.stories.services import MAX_STORY_IMAGES
+from apps.core.video_utils import (
+    MAX_STORY_CLIP_MS,
+    MAX_VIDEO_BYTES,
+    VideoValidationError,
+    is_video_upload,
+    validate_video_upload,
+)
+from apps.stories.services import (
+    MAX_STORY_IMAGES,
+    MIN_STORY_CLIP_MS,
+    normalize_story_edits,
+)
 
 
 class MultipleFileInput(forms.FileInput):
@@ -22,13 +35,21 @@ class MultipleFileField(forms.FileField):
 
 class StoryCreateForm(forms.Form):
     images = MultipleFileField(
-        label="Photos",
+        label="Photos & videos",
         widget=MultipleFileInput(
-            attrs={"accept": "image/jpeg,image/png,image/webp"}
+            attrs={
+                "accept": (
+                    "image/jpeg,image/png,image/webp,"
+                    "video/mp4,video/webm"
+                ),
+                "data-story-files": "",
+            }
         ),
         help_text=(
-            f"Up to {MAX_STORY_IMAGES} JPEG, PNG, or WebP photos, "
-            f"{MAX_IMAGE_BYTES // (1024 * 1024)} MB each. Visible for 24 hours."
+            f"Up to {MAX_STORY_IMAGES} photos or videos. JPEG, PNG, or WebP "
+            f"photos up to {MAX_IMAGE_BYTES // (1024 * 1024)} MB; MP4 or WebM "
+            f"videos up to {MAX_VIDEO_BYTES // (1024 * 1024)} MB. Visible for "
+            "24 hours."
         ),
     )
     caption = forms.CharField(
@@ -37,21 +58,82 @@ class StoryCreateForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"placeholder": "Add a caption to your story"}),
     )
+    edits = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={"data-story-edits": ""}),
+    )
 
     def clean_images(self):
         files = self.cleaned_data.get("images") or []
         if not files:
-            raise forms.ValidationError("Choose at least one photo for your story.")
+            raise forms.ValidationError(
+                "Choose at least one photo or video for your story."
+            )
         if len(files) > MAX_STORY_IMAGES:
             raise forms.ValidationError(
-                f"A story can contain at most {MAX_STORY_IMAGES} photos."
+                f"A story can contain at most {MAX_STORY_IMAGES} photos or videos."
             )
         for upload in files:
-            if upload.size > MAX_IMAGE_BYTES:
+            if is_video_upload(upload):
+                try:
+                    validate_video_upload(upload)
+                except VideoValidationError as exc:
+                    raise forms.ValidationError(str(exc)) from exc
+            elif upload.size > MAX_IMAGE_BYTES:
                 raise forms.ValidationError(
                     f"Each photo must be {MAX_IMAGE_BYTES // (1024 * 1024)} MB or smaller."
                 )
         return files
+
+    def clean_edits(self):
+        """Parse the optional client-side editor JSON.
+
+        Returns a list aligned with the uploaded files, or [] when absent.
+        """
+        raw = (self.cleaned_data.get("edits") or "").strip()
+        if not raw:
+            return []
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError) as exc:
+            raise forms.ValidationError("Could not read the story edits.") from exc
+        if not isinstance(parsed, list):
+            raise forms.ValidationError("Could not read the story edits.")
+        files = self.cleaned_data.get("images") or []
+        if files and len(parsed) != len(files):
+            raise forms.ValidationError(
+                "The story edits did not match the selected files. Reload and try again."
+            )
+        try:
+            return normalize_story_edits(parsed, len(files))
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+
+    def clean(self):
+        cleaned = super().clean()
+        files = cleaned.get("images") or []
+        edits = cleaned.get("edits") or []
+        if files and edits:
+            for upload, edit in zip(files, edits):
+                if not is_video_upload(upload):
+                    continue
+                start = edit.get("trim_start_ms", 0)
+                end = edit.get("trim_end_ms", 0)
+                if end == 0:
+                    continue
+                if end - start < MIN_STORY_CLIP_MS:
+                    self.add_error(
+                        "edits",
+                        "Each trimmed video clip must be at least 1 second long.",
+                    )
+                    break
+                if end > MAX_STORY_CLIP_MS:
+                    self.add_error(
+                        "edits",
+                        "Video clips can be at most 60 seconds long.",
+                    )
+                    break
+        return cleaned
 
 
 class StoryReplyForm(forms.Form):

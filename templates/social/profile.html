@@ -1,19 +1,21 @@
 {% extends "base.html" %}
 
+{% block body_class %}page-profile{% endblock %}
+
 {% block title %}{{ profile_user.public_name }} (@{{ profile_user.username }}) · SNAPGRAM{% endblock %}
 
 {% block content %}
   <div class="profile-layout">
     <article class="profile-card card">
       <div class="profile-header">
-        <span class="avatar-ring">
+        <span class="avatar-ring avatar-ring--lg">
           {% if profile.avatar %}
             <img
               class="avatar avatar--lg"
               src="{{ profile.avatar.url }}"
               alt="Profile photo of {{ profile_user.username }}"
-              width="120"
-              height="120"
+              width="150"
+              height="150"
             >
           {% else %}
             <div class="avatar avatar--lg avatar--placeholder" aria-label="No profile photo for {{ profile_user.username }}">
@@ -23,65 +25,67 @@
         </span>
 
         <div class="profile-identity">
-          <p class="eyebrow">Gallery Member</p>
-          <h1>{{ profile.public_name }}</h1>
-          <p class="muted">@{{ profile_user.username }}</p>
+          <div class="profile-title-row">
+            <h1>{{ profile.public_name }}</h1>
+            <p class="profile-handle muted">@{{ profile_user.username }}</p>
+          </div>
           {% if is_owner %}
             <div class="profile-actions">
-              <a class="btn" href="{% url 'posts:create' %}">New post</a>
-              <a class="btn btn--secondary" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+              <a class="btn btn--sm" href="{% url 'posts:create' %}">New post</a>
+              <a class="btn btn--secondary btn--sm" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
             </div>
           {% elif following %}
             <div class="profile-actions">
-              <button class="btn btn--secondary follow-button" data-action="unfollow" data-user="{{ profile_user.username }}">Unfollow</button>
+              <button class="btn btn--secondary btn--sm follow-button" data-action="unfollow" data-user="{{ profile_user.username }}" data-follow-url="{% url 'social:toggle_follow' username=profile_user.username %}">Unfollow</button>
               <span class="muted follow-count">{{ followers_count }} followers</span>
             </div>
           {% else %}
             <div class="profile-actions">
-              <button class="btn follow-button" data-action="follow" data-user="{{ profile_user.username }}">Follow</button>
+              <button class="btn btn--sm follow-button" data-action="follow" data-user="{{ profile_user.username }}" data-follow-url="{% url 'social:toggle_follow' username=profile_user.username %}">Follow</button>
               <span class="muted follow-count">{{ followers_count }} followers</span>
             </div>
           {% endif %}
-        </div>
-      </div>
 
-      {% if profile.bio %}<p class="profile-bio">{{ profile.bio|linebreaksbr }}</p>{% endif %}
-
-      <div class="profile-stats">
-        <div class="stat">
-          <span class="stat-value">{{ page_obj.paginator.count }}</span>
-          <span class="stat-label">Posts</span>
-        </div>
-        <a class="stat" href="{% url 'social:followers_list' username=profile_user.username %}">
-          <span class="stat-value">{{ followers_count }}</span>
-          <span class="stat-label">Followers</span>
-        </a>
-        <a class="stat" href="{% url 'social:following_list' username=profile_user.username %}">
-          <span class="stat-value">{{ following_count }}</span>
-          <span class="stat-label">Following</span>
-        </a>
-      </div>
-
-      <dl class="profile-meta">
-        {% if profile.location %}
-          <div><dt>Location</dt><dd>{{ profile.location }}</dd></div>
-        {% endif %}
-        {% if profile.website %}
-          <div>
-            <dt>Website</dt>
-            <dd><a href="{{ profile.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ profile.website }}</a></dd>
+          <div class="profile-stats">
+            <div class="stat">
+              <span class="stat-value">{{ page_obj.paginator.count }}</span>
+              <span class="stat-label">Posts</span>
+            </div>
+            <a class="stat" href="{% url 'social:followers_list' username=profile_user.username %}">
+              <span class="stat-value" data-followers-stat>{{ followers_count }}</span>
+              <span class="stat-label">Followers</span>
+            </a>
+            <a class="stat" href="{% url 'social:following_list' username=profile_user.username %}">
+              <span class="stat-value">{{ following_count }}</span>
+              <span class="stat-label">Following</span>
+            </a>
           </div>
-        {% endif %}
-        <div><dt>Joined</dt><dd>{{ profile_user.date_joined|date:"F j, Y" }}</dd></div>
-        <div>
-          <dt>Followers</dt>
-          <dd><a href="{% url 'social:followers_list' username=profile_user.username %}">{{ followers_count }} followers</a></dd>
         </div>
-        <div>
-          <dt>Following</dt>
-          <dd><a href="{% url 'social:following_list' username=profile_user.username %}">{{ following_count }} following</a></dd>
-        </div>
-      </dl>
+      </div>
+
+      <div class="profile-bio-block">
+        {% if profile.bio %}<p class="profile-bio">{{ profile.bio|linebreaksbr }}</p>{% endif %}
+        <dl class="profile-meta">
+          {% if profile.location %}
+            <div><dt>Location</dt><dd>{{ profile.location }}</dd></div>
+          {% endif %}
+          {% if profile.website %}
+            <div>
+              <dt>Website</dt>
+              <dd><a href="{{ profile.website }}" rel="noopener noreferrer nofollow" target="_blank">{{ profile.website }}</a></dd>
+            </div>
+          {% endif %}
+          <div><dt>Joined</dt><dd>{{ profile_user.date_joined|date:"F j, Y" }}</dd></div>
+          <div>
+            <dt>Followers</dt>
+            <dd><a href="{% url 'social:followers_list' username=profile_user.username %}">{{ followers_count }} followers</a></dd>
+          </div>
+          <div>
+            <dt>Following</dt>
+            <dd><a href="{% url 'social:following_list' username=profile_user.username %}">{{ following_count }} following</a></dd>
+          </div>
+        </dl>
+      </div>
     </article>
 
     <section class="profile-posts" aria-label="Posts by {{ profile_user.username }}">
@@ -106,49 +110,5 @@
     </section>
   </div>
 
-  {% if not is_owner %}
-    <script>
-    document.addEventListener('DOMContentLoaded', function() {
-      document.querySelectorAll('.follow-button').forEach(function(button) {
-        button.addEventListener('click', function() {
-          var action = this.getAttribute('data-action');
-          var user = this.getAttribute('data-user');
-          var csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
-          fetch('/u/' + user + '/follow/', {
-            method: 'POST',
-            headers: {
-              'X-CSRFToken': csrfToken,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ action: action })
-          }).then(function(response) {
-            if (response.ok) {
-              return response.json();
-            }
-            return response.json().then(function(err) { throw new Error(err.detail || 'Failed'); });
-          }).then(function(data) {
-            if (data.type === 'follow') {
-              document.querySelector('.follow-count').textContent =
-                data.following_count + ' following';
-              this.classList.remove('follow-button');
-              this.classList.add('btn--secondary');
-              this.setAttribute('data-action', 'unfollow');
-              this.textContent = 'Unfollow';
-            } else if (data.type === 'unfollow') {
-              document.querySelector('.follow-count').textContent =
-                data.following_count + ' following';
-              this.classList.remove('follow-button');
-              this.classList.add('btn--secondary');
-              this.setAttribute('data-action', 'follow');
-              this.textContent = 'Follow';
-            }
-          }).catch(function(error) {
-            console.error('Error:', error);
-          });
-        });
-      });
-    });
-    </script>
-  {% endif %}
 {% endblock %}

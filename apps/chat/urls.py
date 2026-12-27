@@ -6,6 +6,7 @@ app_name = "chat"
 
 urlpatterns = [
     path("", views.chat_inbox, name="inbox"),
+    path("drawer/", views.chat_drawer, name="drawer"),
     path("start/", views.chat_start, name="start"),
     path("<int:pk>/", views.chat_thread, name="thread"),
     path("<int:pk>/send/", views.chat_send, name="send"),

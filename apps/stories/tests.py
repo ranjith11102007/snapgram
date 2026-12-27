@@ -15,6 +15,7 @@ from PIL import Image
 
 from apps.stories.models import Story, StoryItem, StoryReaction, StoryReply, StoryView
 from apps.stories.services import (
+    active_story_queryset,
     create_story,
     prune_expired_stories,
     react_to_story,
@@ -234,3 +235,153 @@ class StoryViewTests(StoryBaseTestCase):
         self.assertContains(response, 'class="stories-strip"')
         self.assertContains(response, reverse("stories:view", args=[story.pk]))
         self.assertEqual(len(response.context["story_authors"]), 1)
+
+
+def make_video(name="clip.mp4", content_type="video/mp4", content=None):
+    """Return a tiny upload carrying a recognizable MP4 or WebM signature."""
+    if content is None:
+        if name.lower().endswith(".webm"):
+            content = b"\x1aE\xdf\xa3\x9fB\x86\x81\x01\x42\xf7\x81\x01\x42\xf2\x81\x04"
+        else:
+            content = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+    return SimpleUploadedFile(name, content, content_type=content_type)
+
+
+class StoryVideoTests(StoryBaseTestCase):
+    def test_create_mixed_photo_video_story_with_trims_and_viewer_controls(self):
+        import json
+        import os
+
+        edits = [
+            {"trim_start_ms": 0, "trim_end_ms": 0},
+            {"trim_start_ms": 1000, "trim_end_ms": 6000},
+        ]
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("stories:create"),
+            {
+                "images": [make_image("cover.png"), make_video("clip.mp4")],
+                "caption": "Mixed story",
+                "edits": json.dumps(edits),
+            },
+        )
+        story = Story.objects.get()
+        self.assertRedirects(response, reverse("stories:view", args=[story.pk]))
+        items = list(story.items.all())
+        self.assertEqual(len(items), 2)
+        self.assertFalse(items[0].is_video)
+        self.assertTrue(items[1].is_video)
+        self.assertEqual(items[1].trim_start_ms, 1000)
+        self.assertEqual(items[1].trim_end_ms, 6000)
+        self.assertEqual(items[1].video_type, "video/mp4")
+        self.assertTrue(items[1].video.name.endswith(".mp4"))
+        self.assertTrue(os.path.exists(items[1].video.path))
+
+        viewer = self.client.get(reverse("stories:view", args=[story.pk]))
+        self.assertEqual(viewer.status_code, 200)
+        self.assertContains(viewer, "data-story-video")
+        self.assertContains(viewer, 'data-trim-start="1000"')
+        self.assertContains(viewer, 'data-trim-end="6000"')
+        self.assertContains(viewer, 'type="video/mp4"')
+        self.assertContains(viewer, "data-story-video-toggle")
+        self.assertContains(viewer, "data-story-video-back")
+        self.assertContains(viewer, "data-story-video-forward")
+        self.assertContains(viewer, "data-story-video-fullscreen")
+        self.assertContains(viewer, "data-story-video-mute")
+
+    def test_create_accepts_webm_video(self):
+        story = create_story(
+            self.alice,
+            [make_video("clip.webm", "video/webm")],
+            caption="WebM",
+        )
+        item = story.items.get()
+        self.assertTrue(item.is_video)
+        self.assertEqual(item.video_type, "video/webm")
+        self.assertEqual(active_story_queryset().get(pk=story.pk).video_count, 1)
+
+    def test_create_rejects_invalid_video_signatures_and_extensions(self):
+        bad_mp4 = make_video("bad.mp4", "video/mp4", content=b"not-a-real-video")
+        with self.assertRaises(ValueError):
+            create_story(self.alice, [bad_mp4])
+
+        fake_ext = make_video("clip.avi", "video/mp4")
+        with self.assertRaises(ValueError):
+            create_story(self.alice, [fake_ext])
+
+        mismatch = make_video("clip.webm", "video/mp4")
+        with self.assertRaises(ValueError):
+            create_story(self.alice, [mismatch])
+
+        self.assertEqual(Story.objects.count(), 0)
+
+    def test_create_rejects_invalid_video_edits_via_form(self):
+        import json
+
+        self.client.force_login(self.alice)
+        too_short = self.client.post(
+            reverse("stories:create"),
+            {
+                "images": [make_video("clip.mp4")],
+                "caption": "",
+                "edits": json.dumps([{"trim_start_ms": 2000, "trim_end_ms": 2500}]),
+            },
+        )
+        self.assertEqual(too_short.status_code, 200)
+        self.assertContains(too_short, "at least 1 second")
+        self.assertEqual(Story.objects.count(), 0)
+
+        too_long = self.client.post(
+            reverse("stories:create"),
+            {
+                "images": [make_video("clip.mp4")],
+                "caption": "",
+                "edits": json.dumps([{"trim_start_ms": 0, "trim_end_ms": 61000}]),
+            },
+        )
+        self.assertEqual(too_long.status_code, 200)
+        self.assertContains(too_long, "at most 60 seconds")
+        self.assertEqual(Story.objects.count(), 0)
+
+        bad_sig = self.client.post(
+            reverse("stories:create"),
+            {
+                "images": [
+                    make_video("bad.mp4", "video/mp4", content=b"definitely-not-mp4")
+                ],
+                "caption": "",
+            },
+        )
+        self.assertEqual(bad_sig.status_code, 200)
+        self.assertContains(bad_sig, "valid MP4 or WebM")
+        self.assertEqual(Story.objects.count(), 0)
+
+    def test_deleting_and_pruning_video_stories_removes_files(self):
+        import os
+
+        story = create_story(
+            self.alice,
+            [make_image("cover.png"), make_video("clip.mp4")],
+        )
+        items = list(story.items.all())
+        paths = [item.image.path if item.image else item.video.path for item in items]
+        for path in paths:
+            self.assertTrue(os.path.exists(path))
+
+        self.client.force_login(self.alice)
+        self.assertRedirects(
+            self.client.post(reverse("stories:delete", args=[story.pk])),
+            reverse("stories:list"),
+        )
+        for path in paths:
+            self.assertFalse(os.path.exists(path))
+
+        expired = create_story(self.alice, [make_video("gone.mp4")])
+        expired_item = expired.items.get()
+        expired_path = expired_item.video.path
+        Story.objects.filter(pk=expired.pk).update(
+            created_at=timezone.now() - timedelta(hours=25),
+            expires_at=timezone.now() - timedelta(hours=1),
+        )
+        self.assertEqual(prune_expired_stories(), 1)
+        self.assertFalse(os.path.exists(expired_path))

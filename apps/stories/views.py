@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.core.image_utils import ImageValidationError
+from apps.core.video_utils import VideoValidationError
 from apps.stories.forms import StoryCreateForm, StoryReplyForm
 from apps.stories.models import Story, StoryReaction, StoryReply
 from apps.stories.services import (
@@ -69,7 +70,7 @@ def story_list(request):
 
 @login_required
 def story_create(request):
-    """Upload 1–3 photos to a new 24-hour story."""
+    """Upload 1-3 photos and/or videos to a new 24-hour story."""
     if request.method == "POST":
         form = StoryCreateForm(request.POST, request.FILES)
         if form.is_valid():
@@ -78,8 +79,9 @@ def story_create(request):
                     request.user,
                     form.cleaned_data["images"],
                     caption=form.cleaned_data["caption"],
+                    edits=form.cleaned_data.get("edits") or None,
                 )
-            except (ImageValidationError, ValueError) as exc:
+            except (ImageValidationError, VideoValidationError, ValueError) as exc:
                 form.add_error("images", str(exc))
             else:
                 messages.success(request, "Your story is live for 24 hours.")

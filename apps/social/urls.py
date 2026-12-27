@@ -16,6 +16,11 @@ urlpatterns = [
         name="profile_detail",
     ),
     path(
+        "u/<str:username>/card/",
+        views.profile_card,
+        name="profile_card",
+    ),
+    path(
         "u/<str:username>/follow/",
         views.toggle_follow,
         name="toggle_follow",

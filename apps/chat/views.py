@@ -31,6 +31,17 @@ def _wants_json(request):
 
 
 @login_required
+@require_GET
+def chat_drawer(request):
+    """Lazy HTML fragment of recent conversations for the floating Messages drawer."""
+    return render(
+        request,
+        "chat/_drawer.html",
+        {"conversations": inbox_conversations(request.user)},
+    )
+
+
+@login_required
 def chat_inbox(request):
     """List the user's conversations and people they can message."""
     return render(

@@ -1,0 +1,67 @@
+{% load static %}
+<div class="profile-hover-body" data-profile-card-user="{{ card_user.username }}">
+  <div class="profile-hover-head">
+    <a class="profile-hover-avatar" href="{% url 'accounts:profile_detail' username=card_user.username %}" aria-label="View {{ card_user.username }}'s profile">
+      {% if profile.avatar %}
+        <img class="avatar avatar--lg" src="{{ profile.avatar.url }}" alt="Profile photo of {{ card_user.username }}">
+      {% else %}
+        <span class="avatar avatar--lg avatar--placeholder" aria-hidden="true">{{ profile.initials }}</span>
+      {% endif %}
+    </a>
+    <div class="profile-hover-identity">
+      <strong class="profile-hover-name">{{ profile.public_name|default:card_user.username }}</strong>
+      <span class="muted profile-hover-handle">@{{ card_user.username }}</span>
+      {% if profile.bio %}
+        <p class="profile-hover-bio">{{ profile.bio|truncatechars:90 }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <dl class="profile-hover-stats">
+    <div>
+      <dt>{{ posts_count }}</dt>
+      <dd>Posts</dd>
+    </div>
+    <div>
+      <dt data-card-followers>{{ followers_count }}</dt>
+      <dd>Followers</dd>
+    </div>
+    <div>
+      <dt>{{ following_count }}</dt>
+      <dd>Following</dd>
+    </div>
+  </dl>
+
+  {% if recent_posts %}
+    <div class="profile-hover-thumbs" aria-label="Recent posts by {{ card_user.username }}">
+      {% for post in recent_posts %}
+        <a href="{{ post.get_absolute_url }}" aria-label="Post by {{ card_user.username }}">
+          <img src="{{ post.image.url }}" alt="" loading="lazy">
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted profile-hover-empty">No posts yet.</p>
+  {% endif %}
+
+  <div class="profile-hover-actions">
+    <a class="btn btn--secondary btn--sm" href="{% url 'accounts:profile_detail' username=card_user.username %}">View profile</a>
+    {% if user.is_authenticated %}
+      {% if is_owner %}
+        <a class="btn btn--sm" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+      {% else %}
+        <form method="post" action="{% url 'social:toggle_follow' username=card_user.username %}" class="inline-form" data-hover-follow>
+          {% csrf_token %}
+          <button type="submit" class="btn btn--sm{% if following %} btn--secondary{% endif %}" data-action="{% if following %}unfollow{% else %}follow{% endif %}">{% if following %}Unfollow{% else %}Follow{% endif %}</button>
+        </form>
+        <form method="post" action="{% url 'chat:start' %}" class="inline-form">
+          {% csrf_token %}
+          <input type="hidden" name="username" value="{{ card_user.username }}">
+          <button type="submit" class="btn btn--sm">Message</button>
+        </form>
+      {% endif %}
+    {% else %}
+      <a class="btn btn--sm" href="{% url 'accounts:login' %}">Log in to follow</a>
+    {% endif %}
+  </div>
+</div>

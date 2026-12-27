@@ -3,6 +3,10 @@
 {% endcomment %}
 {% if story_authors %}
   <section class="stories-strip" aria-label="Active stories">
+    <div class="stories-strip-head">
+      <span class="stories-strip-title">Stories</span>
+      <span class="muted">24 hours</span>
+    </div>
     <div class="stories-track">
       {% for entry in story_authors %}
         {% include "stories/_ring.html" with user=entry.user story=entry.story unseen=entry.unseen %}

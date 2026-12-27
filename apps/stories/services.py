@@ -1,10 +1,20 @@
 """Story creation, active-story queries, views, reactions, replies, and pruning."""
 
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 
-from apps.core.image_utils import ImageValidationError, delete_image_file, process_image
+from apps.core.image_utils import (
+    ImageValidationError,
+    delete_image_file,
+    process_image,
+)
+from apps.core.video_utils import (
+    MAX_STORY_CLIP_MS,
+    delete_video_file,
+    is_video_upload,
+    validate_video_upload,
+)
 from apps.stories.models import (
     STORY_LIFETIME,
     Story,
@@ -16,6 +26,7 @@ from apps.stories.models import (
 
 MAX_STORY_IMAGES = 3
 MAX_STORY_SIDE = 1080
+MIN_STORY_CLIP_MS = 1000
 
 
 def active_story_queryset():
@@ -26,6 +37,9 @@ def active_story_queryset():
         .prefetch_related("items")
         .annotate(
             items_count=Count("items", distinct=True),
+            video_count=Count(
+                "items", filter=Q(items__video__gt=""), distinct=True
+            ),
             views_count=Count("views", distinct=True),
         )
         .order_by("created_at", "pk")
@@ -72,38 +86,132 @@ def story_authors_for(user):
     return entries
 
 
-def create_story(author, images, caption=""):
-    """Validate and store a new 24-hour photo story; returns the Story.
+def _coerce_milliseconds(value):
+    """Convert an optional client trim value into non-negative integer ms."""
+    if value in (None, ""):
+        return 0
+    if isinstance(value, bool):
+        raise ValueError("Could not read the story edits.")
+    try:
+        milliseconds = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Could not read the story edits.") from exc
+    if milliseconds < 0:
+        raise ValueError("Video trim points cannot be negative.")
+    return milliseconds
 
-    Raises ImageValidationError or ValueError on invalid input.
+
+def normalize_story_edits(raw_edits, item_count):
+    """Validate client editor metadata and align it with the uploaded files.
+
+    Each entry may contain trim_start_ms/trim_end_ms (or start_ms/end_ms).
+    Images ignore trim values; videos may use 0/0 to mean the full clip.
     """
-    images = [upload for upload in images if upload]
-    if not images:
-        raise ImageValidationError("Choose at least one photo for your story.")
-    if len(images) > MAX_STORY_IMAGES:
-        raise ValueError(f"A story can contain at most {MAX_STORY_IMAGES} photos.")
+    if not raw_edits:
+        return [
+            {"trim_start_ms": 0, "trim_end_ms": 0} for _ in range(item_count)
+        ]
+    if not isinstance(raw_edits, (list, tuple)) or len(raw_edits) != item_count:
+        raise ValueError(
+            "The story edits did not match the selected files. Reload and try again."
+        )
 
-    processed = []
-    for upload in images:
-        processed.append(process_image(upload, max_side=MAX_STORY_SIDE, quality=85))
+    normalized = []
+    for entry in raw_edits:
+        if not isinstance(entry, dict):
+            raise ValueError("Could not read the story edits.")
+        start = _coerce_milliseconds(
+            entry.get("trim_start_ms", entry.get("start_ms", 0))
+        )
+        end = _coerce_milliseconds(
+            entry.get("trim_end_ms", entry.get("end_ms", 0))
+        )
+        if end:
+            if end <= start:
+                raise ValueError("The video trim end must be after its start.")
+            if end - start < MIN_STORY_CLIP_MS:
+                raise ValueError(
+                    "Each trimmed video clip must be at least 1 second long."
+                )
+            if end > MAX_STORY_CLIP_MS:
+                raise ValueError("Video clips can be at most 60 seconds long.")
+        elif start > MAX_STORY_CLIP_MS:
+            raise ValueError("Video clips can be at most 60 seconds long.")
+        normalized.append({"trim_start_ms": start, "trim_end_ms": end})
+    return normalized
+
+
+def create_story(author, uploads, caption="", edits=None):
+    """Validate and store a new 24-hour photo/video story; returns the Story.
+
+    Raises ImageValidationError or VideoValidationError (both ValueError) on
+    invalid input, or plain ValueError for invalid edits or item counts.
+    """
+    uploads = [upload for upload in uploads if upload]
+    if not uploads:
+        raise ImageValidationError(
+            "Choose at least one photo or video for your story."
+        )
+    if len(uploads) > MAX_STORY_IMAGES:
+        raise ValueError(
+            f"A story can contain at most {MAX_STORY_IMAGES} photos or videos."
+        )
+
+    normalized_edits = normalize_story_edits(edits, len(uploads))
+    prepared = []
+    for upload, edit in zip(uploads, normalized_edits):
+        if is_video_upload(upload):
+            suffix = validate_video_upload(upload)
+            prepared.append(
+                {
+                    "kind": "video",
+                    "upload": upload,
+                    "suffix": suffix,
+                    "trim_start_ms": edit["trim_start_ms"],
+                    "trim_end_ms": edit["trim_end_ms"],
+                }
+            )
+        else:
+            content = process_image(upload, max_side=MAX_STORY_SIDE, quality=85)
+            prepared.append({"kind": "image", "content": content})
 
     with transaction.atomic():
         now = timezone.now()
         story = Story.objects.create(
             author=author, expires_at=now + STORY_LIFETIME
         )
-        for index, content in enumerate(processed):
-            item = StoryItem(story=story, caption=caption.strip(), position=index)
-            item.image.save(f"story-{index}.webp", content, save=True)
+        for index, entry in enumerate(prepared):
+            item = StoryItem(
+                story=story,
+                caption=caption.strip(),
+                position=index,
+            )
+            if entry["kind"] == "image":
+                item.image.save(f"story-{index}.webp", entry["content"], save=False)
+            else:
+                item.trim_start_ms = entry["trim_start_ms"]
+                item.trim_end_ms = entry["trim_end_ms"]
+                item.video.save(
+                    f"story-{index}{entry['suffix']}", entry["upload"], save=False
+                )
+            item.save()
     return story
 
 
+def _delete_story_item_files(items):
+    """Delete both photo and video files belonging to story items."""
+    for item in items:
+        if item.image:
+            delete_image_file(item.image)
+        if item.video:
+            delete_video_file(item.video)
+
+
 def delete_story(story):
-    """Delete a story and its image files from storage."""
-    images = [item.image for item in story.items.all()]
+    """Delete a story and its photo/video files from storage."""
+    items = list(story.items.all())
     story.delete()
-    for image_field in images:
-        delete_image_file(image_field)
+    _delete_story_item_files(items)
 
 
 def record_view(story, viewer):
@@ -141,16 +249,15 @@ def reply_to_story(story, actor, text):
 
 
 def prune_expired_stories():
-    """Remove expired stories and their stored images; returns the deleted count."""
+    """Remove expired stories and their stored media; returns the deleted count."""
     expired = list(
         Story.objects.filter(expires_at__lte=timezone.now()).prefetch_related("items")
     )
     if not expired:
         return 0
-    images = [item.image for story in expired for item in story.items.all()]
+    items = [item for story in expired for item in story.items.all()]
     Story.objects.filter(pk__in=[story.pk for story in expired]).delete()
-    for image_field in images:
-        delete_image_file(image_field)
+    _delete_story_item_files(items)
     return len(expired)
 
 

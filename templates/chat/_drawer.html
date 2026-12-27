@@ -1,0 +1,38 @@
+{% if conversations %}
+  <ul class="messages-drawer-list">
+    {% for row in conversations %}
+      <li class="messages-drawer-row{% if row.unread_count %} messages-drawer-row--unread{% endif %}">
+        <a class="messages-drawer-link" href="{% url 'chat:thread' pk=row.conversation.pk %}">
+          <span class="avatar avatar--sm{% if not row.other_user.profile.avatar %} avatar--placeholder{% endif %}" aria-hidden="true">
+            {% if row.other_user.profile.avatar %}
+              <img src="{{ row.other_user.profile.avatar.url }}" alt="">
+            {% else %}
+              {{ row.other_user.profile.initials }}
+            {% endif %}
+          </span>
+          <span class="messages-drawer-text">
+            <span class="messages-drawer-top">
+              <strong>@{{ row.other_user.username }}</strong>
+              <time class="muted" datetime="{{ row.conversation.updated_at|date:'c' }}">{{ row.conversation.updated_at|date:"M j" }}</time>
+            </span>
+            <span class="messages-drawer-preview muted">
+              {% if row.last_message %}
+                {% if row.last_message.sender_id == user.pk %}You: {% endif %}{{ row.last_message.text|truncatechars:70 }}
+              {% else %}
+                Start the conversation
+              {% endif %}
+            </span>
+          </span>
+          {% if row.unread_count %}
+            <span class="notification-badge" aria-label="Unread messages">{{ row.unread_count }}</span>
+          {% endif %}
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <div class="messages-drawer-empty">
+    <p class="muted">No conversations yet.</p>
+    <a class="btn btn--secondary btn--sm" href="{% url 'chat:inbox' %}">Find people to message</a>
+  </div>
+{% endif %}

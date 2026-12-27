@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block body_class %}page-chat{% endblock %}
+
 {% block title %}Chat · SNAPGRAM{% endblock %}
 
 {% block content %}
@@ -8,11 +10,11 @@
       <div>
         <p class="eyebrow">Direct messages</p>
         <h1>Chat</h1>
-        <p class="muted">Direct messages with people on SNAPGRAM.</p>
+        <p class="muted">Private conversations with people on SNAPGRAM.</p>
       </div>
     </div>
 
-    <form class="card search-form chat-start-form" method="post" action="{% url 'chat:start' %}">
+    <form class="card search-form chat-start-form" id="start-chat" method="post" action="{% url 'chat:start' %}">
       {% csrf_token %}
       <label for="chat-start-username">Start a conversation</label>
       <div class="search-form-row">
@@ -85,7 +87,7 @@
                     {{ person.profile.initials }}
                   {% endif %}
                 </span>
-                <span>
+                <span class="chat-contact-text">
                   <strong>{{ person.profile.public_name }}</strong>
                   <span class="muted">@{{ person.username }}</span>
                 </span>

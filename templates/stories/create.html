@@ -1,14 +1,17 @@
 {% extends "base.html" %}
+{% load static %}
+
+{% block body_class %}page-form page-stories{% endblock %}
 
 {% block title %}Add story · SNAPGRAM{% endblock %}
 
 {% block content %}
-  <section class="form-card card">
+  <section class="form-card story-form-card">
     <p class="eyebrow">Disappears in 24 hours</p>
     <h1>Add to your story</h1>
-    <p class="muted">Share up to 3 photos. Your story disappears automatically after 24 hours.</p>
+    <p class="muted">Share up to 3 photos or short videos. Trim, reorder, or remove clips before posting — everything disappears after 24 hours.</p>
 
-    <form method="post" enctype="multipart/form-data" novalidate>
+    <form method="post" enctype="multipart/form-data" novalidate data-story-form>
       {% csrf_token %}
       {% if form.non_field_errors %}
         <ul class="error-list" role="alert">
@@ -16,21 +19,44 @@
         </ul>
       {% endif %}
 
-      {% for field in form %}
-        <div class="form-row{% if field.name == 'images' %} form-row--upload{% endif %}">
-          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {{ field }}
-          {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
-          {% for error in field.errors %}
-            <p class="field-error" role="alert">{{ error }}</p>
-          {% endfor %}
-        </div>
+      <div class="form-row form-row--upload">
+        <label for="{{ form.images.id_for_label }}">{{ form.images.label }}</label>
+        {{ form.images }}
+        {% if form.images.help_text %}<small class="help-text">{{ form.images.help_text }}</small>{% endif %}
+        {% for error in form.images.errors %}
+          <p class="field-error" role="alert">{{ error }}</p>
+        {% endfor %}
+      </div>
+
+      {{ form.edits }}
+      {% for error in form.edits.errors %}
+        <p class="field-error" role="alert">{{ error }}</p>
       {% endfor %}
 
+      <div class="story-editor" data-story-editor hidden>
+        <div class="story-editor-head">
+          <h2 class="section-heading">Preview &amp; edit</h2>
+          <span class="muted" data-story-editor-count></span>
+        </div>
+        <p class="help-text" data-story-editor-hint>Trim videos up to 60 seconds, reorder items, or remove anything you do not want to share.</p>
+        <div class="story-editor-list" data-story-editor-list></div>
+        <p class="field-error" role="alert" data-story-editor-error hidden></p>
+      </div>
+
+      <div class="form-row">
+        <label for="{{ form.caption.id_for_label }}">{{ form.caption.label }}</label>
+        {{ form.caption }}
+        {% for error in form.caption.errors %}
+          <p class="field-error" role="alert">{{ error }}</p>
+        {% endfor %}
+      </div>
+
       <div class="form-actions">
-        <button type="submit" class="btn">Share story</button>
+        <button type="submit" class="btn" data-story-submit>Share story</button>
         <a class="btn btn--secondary" href="{% url 'stories:list' %}">Cancel</a>
       </div>
     </form>
   </section>
+
+  <script src="{% static 'js/story_create.js' %}" defer></script>
 {% endblock %}

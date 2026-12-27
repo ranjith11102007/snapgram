@@ -20,6 +20,20 @@ def story_upload_path(instance, filename):
     return f"stories/{now:%Y/%m}/{uuid4().hex}.webp"
 
 
+def story_video_upload_path(instance, filename):
+    """Store story videos with unpredictable names, preserving MP4/WebM."""
+    del instance
+    suffix = ""
+    if filename:
+        dot = filename.rfind(".")
+        if dot != -1:
+            suffix = filename[dot:].lower()
+    if suffix not in (".mp4", ".webm"):
+        suffix = ".mp4"
+    now = timezone.now()
+    return f"stories/{now:%Y/%m}/{uuid4().hex}{suffix}"
+
+
 class Story(models.Model):
     """A 24-hour story owned by one user, made of one or more photo items."""
 
@@ -59,18 +73,46 @@ class Story(models.Model):
 
 
 class StoryItem(models.Model):
-    """A single validated photo in a story."""
+    """A single validated photo or short video in a story."""
 
     story = models.ForeignKey(
         Story, on_delete=models.CASCADE, related_name="items"
     )
-    image = models.ImageField(upload_to=story_upload_path)
+    image = models.ImageField(upload_to=story_upload_path, blank=True)
+    video = models.FileField(
+        upload_to=story_video_upload_path, blank=True, default=""
+    )
+    trim_start_ms = models.PositiveIntegerField(default=0)
+    trim_end_ms = models.PositiveIntegerField(default=0)
     caption = models.CharField(max_length=300, blank=True)
     position = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["position", "pk"]
+        constraints = [
+            CheckConstraint(
+                condition=(
+                    (Q(image__gt="") & Q(video=""))
+                    | (Q(image="") & Q(video__gt=""))
+                ),
+                name="story_item_single_media",
+            ),
+        ]
+
+    @property
+    def is_video(self):
+        return bool(self.video)
+
+    @property
+    def video_type(self):
+        """Return the MIME type for the stored story video."""
+        name = (self.video.name or "").lower() if self.video else ""
+        return "video/webm" if name.endswith(".webm") else "video/mp4"
+
+    @property
+    def media_url(self):
+        return self.video.url if self.video else self.image.url
 
 
 class StoryView(models.Model):

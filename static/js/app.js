@@ -1,9 +1,117 @@
-/* SNAPGRAM — Nocturne Gallery progressive enhancements (no dependencies). */
+/* SNAPGRAM — progressive enhancements and light/dark theme (no dependencies). */
 (function () {
   "use strict";
 
+  var root = document.documentElement;
+  var THEME_KEY = "snapgram-theme";
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  function storedTheme() {
+    try {
+      var value = window.localStorage.getItem(THEME_KEY);
+      return value === "light" || value === "dark" ? value : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function systemTheme() {
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+
+  function currentTheme() {
+    return root.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  }
+
+  function updateThemeUI(theme) {
+    var next = theme === "dark" ? "light" : "dark";
+    var label = next === "dark" ? "Dark mode" : "Light mode";
+    var meta = document.getElementById("theme-color-meta");
+    if (meta) {
+      meta.setAttribute("content", theme === "dark" ? "#0a0a0c" : "#faf9f7");
+    }
+    document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
+      button.setAttribute("aria-label", "Switch to " + next + " theme");
+      button.setAttribute("title", "Switch to " + next + " theme");
+      button.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+    });
+    document.querySelectorAll("[data-theme-label]").forEach(function (text) {
+      text.textContent = label;
+    });
+  }
+
+  function applyTheme(theme, persist) {
+    var next = theme === "dark" ? "dark" : "light";
+    root.setAttribute("data-theme", next);
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_KEY, next);
+      } catch (error) {
+        /* The theme still changes for this page even if storage is unavailable. */
+      }
+    }
+    updateThemeUI(next);
+  }
+
+  // Theme toggle. The pre-paint inline script in base.html sets the first value.
+  applyTheme(storedTheme() || root.getAttribute("data-theme") || systemTheme(), false);
+
+  document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      applyTheme(currentTheme() === "dark" ? "light" : "dark", true);
+    });
+  });
+
+  window.addEventListener("storage", function (event) {
+    if (event.key === THEME_KEY && (event.newValue === "light" || event.newValue === "dark")) {
+      applyTheme(event.newValue, false);
+    }
+  });
+
+  // Keep the collapsed desktop rail from staying pinned open after a pointer
+  // click (for example on the theme toggle) once the cursor leaves it.
+  var sidebar = document.querySelector(".app-sidebar");
+  if (sidebar) {
+    var sidebarPointerDown = false;
+    sidebar.addEventListener("pointerdown", function () {
+      sidebarPointerDown = true;
+    });
+    sidebar.addEventListener("keydown", function (event) {
+      sidebarPointerDown = false;
+      if (event.key === "Escape" && sidebar.contains(document.activeElement)) {
+        var focusedOnEscape = document.activeElement;
+        if (focusedOnEscape && typeof focusedOnEscape.blur === "function") {
+          focusedOnEscape.blur();
+        }
+      }
+    });
+    sidebar.addEventListener("mouseleave", function () {
+      if (sidebarPointerDown) {
+        var focused = document.activeElement;
+        if (focused && sidebar.contains(focused) && typeof focused.blur === "function") {
+          focused.blur();
+        }
+      }
+      sidebarPointerDown = false;
+    });
+  }
+
+  if (window.matchMedia) {
+    var schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    var onSchemeChange = function (event) {
+      if (!storedTheme()) {
+        applyTheme(event.matches ? "dark" : "light", false);
+      }
+    };
+    if (schemeQuery.addEventListener) {
+      schemeQuery.addEventListener("change", onSchemeChange);
+    } else if (schemeQuery.addListener) {
+      schemeQuery.addListener(onSchemeChange);
+    }
+  }
 
   // Highlight the active navigation destination in desktop and mobile navs.
   var path = window.location.pathname || "/";
@@ -48,6 +156,25 @@
     return copied;
   }
 
+  var toastElement = null;
+  var toastTimer = null;
+  function showToast(message) {
+    if (!toastElement) {
+      toastElement = document.createElement("div");
+      toastElement.className = "app-toast";
+      toastElement.setAttribute("role", "status");
+      document.body.appendChild(toastElement);
+    }
+    toastElement.textContent = message;
+    toastElement.classList.add("is-visible");
+    if (toastTimer) {
+      window.clearTimeout(toastTimer);
+    }
+    toastTimer = window.setTimeout(function () {
+      toastElement.classList.remove("is-visible");
+    }, 2400);
+  }
+
   document.querySelectorAll("[data-share-url]").forEach(function (button) {
     button.addEventListener("click", function () {
       var url = button.getAttribute("data-share-url");
@@ -77,26 +204,7 @@
     });
   });
 
-  var toastElement = null;
-  var toastTimer = null;
-  function showToast(message) {
-    if (!toastElement) {
-      toastElement = document.createElement("div");
-      toastElement.className = "app-toast";
-      toastElement.setAttribute("role", "status");
-      document.body.appendChild(toastElement);
-    }
-    toastElement.textContent = message;
-    toastElement.classList.add("is-visible");
-    if (toastTimer) {
-      window.clearTimeout(toastTimer);
-    }
-    toastTimer = window.setTimeout(function () {
-      toastElement.classList.remove("is-visible");
-    }, 2600);
-  }
-
-  // Like buttons give a springy ember pulse while the server confirms the toggle.
+  // Like buttons give a springy pulse while the server confirms the toggle.
   document.querySelectorAll(".like-form").forEach(function (form) {
     form.addEventListener("submit", function () {
       var button = form.querySelector(".like-button");
@@ -110,7 +218,7 @@
     });
   });
 
-  // Warm pointer spotlight that follows the cursor over gallery post cards.
+  // Subtle pointer spotlight that follows the cursor over feed cards.
   if (finePointer && !reduceMotion) {
     document.querySelectorAll(".post-card").forEach(function (card) {
       var frame = null;
@@ -145,7 +253,7 @@
     var candidates = document.querySelectorAll(
       ".feed-list > .post-card, .feed-list > .card, .notification-list > .notification-item, " +
       ".photo-grid > .photo-tile, .stories-strip, .profile-card, .discover-layout > .card, " +
-      ".chat-section, .story-manage-row, .stories-gallery"
+      ".chat-section, .story-manage-row, .stories-gallery, .composer-card"
     );
     var pending = [];
     candidates.forEach(function (element, index) {

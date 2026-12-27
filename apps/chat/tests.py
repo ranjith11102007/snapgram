@@ -190,3 +190,59 @@ class ChatViewTests(ChatBaseTestCase):
         self.client.force_login(self.alice)
         response = self.client.get(reverse("core:home"))
         self.assertContains(response, "Unread messages")
+
+
+class ChatDrawerTests(ChatBaseTestCase):
+    def test_drawer_requires_login(self):
+        response = self.client.get(reverse("chat:drawer"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("accounts:login"), response["Location"])
+
+    def test_drawer_lists_recent_conversations_and_unread_counts(self):
+        ab = get_or_create_conversation(self.alice, self.bob)
+        ac = get_or_create_conversation(self.alice, self.carol)
+        send_message(ab, self.bob, "Hello from Bob")
+        send_message(ac, self.carol, "Carol only")
+
+        self.client.force_login(self.alice)
+        response = self.client.get(
+            reverse("chat:drawer"), HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "chat/_drawer.html")
+        self.assertContains(response, "@bob")
+        self.assertContains(response, "Hello from Bob")
+        self.assertContains(response, "@carol")
+        self.assertContains(response, reverse("chat:thread", args=[ab.pk]))
+        self.assertContains(response, "notification-badge")
+        self.assertContains(response, reverse("chat:inbox"))
+
+    def test_drawer_empty_state(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("chat:drawer"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No conversations yet")
+        self.assertContains(response, reverse("chat:inbox"))
+
+    def test_drawer_does_not_expose_other_users_conversations(self):
+        bc = get_or_create_conversation(self.bob, self.carol)
+        send_message(bc, self.bob, "Private Bob-Carol message")
+
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("chat:drawer"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Private Bob-Carol message")
+        self.assertNotContains(response, "@bob")
+        self.assertContains(response, "No conversations yet")
+
+    def test_home_renders_drawer_launcher_only_for_authenticated_users(self):
+        home = reverse("core:home")
+        anon = self.client.get(home)
+        self.assertNotContains(anon, "data-messages-launcher")
+        self.assertNotContains(anon, "data-messages-drawer")
+
+        self.client.force_login(self.alice)
+        authed = self.client.get(home)
+        self.assertContains(authed, "data-messages-launcher")
+        self.assertContains(authed, reverse("chat:drawer"))
+        self.assertContains(authed, reverse("chat:inbox") + "#start-chat")

@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% load static %}
 
+{% block body_class %}page-chat page-chat-thread{% endblock %}
+
 {% block title %}@{{ other_user.username }} · Chat · SNAPGRAM{% endblock %}
 
 {% block content %}
@@ -27,7 +29,7 @@
             {{ other_user.profile.initials }}
           {% endif %}
         </span>
-        <span>
+        <span class="chat-thread-identity">
           <strong>{{ other_user.profile.public_name }}</strong>
           <span class="muted">@{{ other_user.username }}</span>
         </span>
@@ -35,22 +37,24 @@
       <span class="chat-poll-status muted" data-chat-status>Live</span>
     </header>
 
-    <ol class="chat-messages" data-chat-messages aria-live="polite">
-      {% for message in messages %}
-        {% if message.sender_id == user.pk %}
-          {% include "chat/_message.html" with message=message is_mine=True %}
-        {% else %}
-          {% include "chat/_message.html" with message=message is_mine=False %}
-        {% endif %}
-      {% endfor %}
-    </ol>
+    <div class="chat-thread-scroll">
+      <ol class="chat-messages" data-chat-messages aria-live="polite">
+        {% for message in messages %}
+          {% if message.sender_id == user.pk %}
+            {% include "chat/_message.html" with message=message is_mine=True %}
+          {% else %}
+            {% include "chat/_message.html" with message=message is_mine=False %}
+          {% endif %}
+        {% endfor %}
+      </ol>
 
-    {% if not messages %}
-      <div class="empty-state card chat-empty">
-        <h2>Say hello to @{{ other_user.username }}</h2>
-        <p>Messages appear here as soon as someone writes.</p>
-      </div>
-    {% endif %}
+      {% if not messages %}
+        <div class="empty-state card chat-empty">
+          <h2>Say hello to @{{ other_user.username }}</h2>
+          <p>Messages appear here as soon as someone writes.</p>
+        </div>
+      {% endif %}
+    </div>
 
     <form class="card chat-composer" method="post" action="{% url 'chat:send' pk=conversation.pk %}" novalidate>
       {% csrf_token %}

@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -28,24 +29,94 @@ from apps.social.services import (
 User = get_user_model()
 
 
+def _wants_json(request):
+    return (
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+        or request.content_type == "application/json"
+    )
+
+
 @login_required
 @require_POST
 def toggle_follow(request, username):
-    """POST: follow or unfollow another user, redirecting to their profile."""
+    """POST: follow or unfollow another user.
+
+    Browsers get a redirect back to the profile; AJAX/profile-card requests get
+    a JSON payload with the updated follow state and counts.
+    """
     user = request.user
     target = get_object_or_404(User, username=username)
 
     if user == target:
+        if _wants_json(request):
+            return JsonResponse(
+                {"detail": "You cannot follow yourself."}, status=403
+            )
         raise PermissionDenied("You cannot follow yourself.")
 
     if is_following(user, target):
         unfollow_user(user, target)
+        action = "unfollow"
         messages.success(request, f"You unfollowed {target.username}.")
     else:
         follow_user(user, target)
+        action = "follow"
         messages.success(request, f"You started following {target.username}.")
 
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "ok": True,
+                "type": action,
+                "following": action == "follow",
+                "followers_count": follower_count(target),
+                "following_count": following_count(user),
+            }
+        )
     return redirect("social:profile_detail", username=username)
+
+
+def profile_card(request, username):
+    """Lazy HTML fragment describing a user for the hover profile card.
+
+    Loaded on demand by static/js/social-ui.js so feed pages keep their
+    constant query counts.
+    """
+    card_user = get_object_or_404(
+        User.objects.select_related("profile").annotate(
+            card_followers=Count("follower_relations", distinct=True),
+            card_following=Count("following_relations", distinct=True),
+            card_posts=Count("posts", distinct=True),
+        ),
+        username=username,
+    )
+    recent_posts = list(
+        Post.objects.filter(author=card_user)
+        .only("pk", "image", "created_at")
+        .order_by("-created_at", "-pk")[:6]
+    )
+    is_owner = (
+        request.user.is_authenticated and request.user.pk == card_user.pk
+    )
+    following = (
+        is_following(request.user, card_user)
+        if request.user.is_authenticated
+        else False
+    )
+    return render(
+        request,
+        "social/_profile_card.html",
+        {
+            "card_user": card_user,
+            "profile": card_user.profile,
+            "recent_posts": recent_posts,
+            "followers_count": card_user.card_followers,
+            "following_count": card_user.card_following,
+            "posts_count": card_user.card_posts,
+            "is_owner": is_owner,
+            "following": following,
+        },
+    )
 
 
 def followers_list(request, username):

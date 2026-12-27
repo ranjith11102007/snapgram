@@ -1,17 +1,17 @@
 {% if user.is_authenticated %}
   <div class="sidebar-stack">
     <section class="card sidebar-user-card" aria-label="Your account">
-      <div class="sidebar-user-top">
+      <a class="sidebar-user-top" href="{% url 'accounts:profile_detail' username=user.username %}">
         {% if user.profile.avatar %}
-          <img class="avatar avatar--sm" src="{{ user.profile.avatar.url }}" alt="Your profile photo">
+          <img class="avatar avatar--sm avatar--lg-sm" src="{{ user.profile.avatar.url }}" alt="Your profile photo">
         {% else %}
           <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ user.profile.initials }}</div>
         {% endif %}
-        <div class="person-info">
-          <a class="post-author-name" href="{% url 'accounts:profile_detail' username=user.username %}">{{ user.username }}</a>
-          <span class="muted">{{ user.profile.public_name }}</span>
-        </div>
-      </div>
+        <span class="person-info">
+          <strong class="post-author-name">{{ user.profile.public_name|default:user.username }}</strong>
+          <span class="muted">@{{ user.username }}</span>
+        </span>
+      </a>
       <div class="sidebar-user-actions">
         <a class="btn btn--secondary btn--sm" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
         <a class="btn btn--sm" href="{% url 'posts:create' %}">New post</a>
@@ -24,13 +24,15 @@
         <ul class="suggestion-list">
           {% for person in suggested_users %}
             <li class="suggestion-row">
-              {% if person.profile.avatar %}
-                <img class="avatar avatar--sm" src="{{ person.profile.avatar.url }}" alt="Profile photo of {{ person.username }}">
-              {% else %}
-                <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ person.profile.initials }}</div>
-              {% endif %}
+              <a class="suggestion-avatar-link" href="{% url 'social:profile_detail' username=person.username %}" aria-label="Profile of {{ person.username }}" data-profile-card="{{ person.username }}" data-profile-card-url="{% url 'social:profile_card' username=person.username %}">
+                {% if person.profile.avatar %}
+                  <img class="avatar avatar--sm" src="{{ person.profile.avatar.url }}" alt="Profile photo of {{ person.username }}">
+                {% else %}
+                  <div class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ person.profile.initials }}</div>
+                {% endif %}
+              </a>
               <div class="person-info">
-                <a class="post-author-name" href="{% url 'social:profile_detail' username=person.username %}">{{ person.username }}</a>
+                <a class="post-author-name" href="{% url 'social:profile_detail' username=person.username %}" data-profile-card="{{ person.username }}" data-profile-card-url="{% url 'social:profile_card' username=person.username %}">{{ person.username }}</a>
                 <span class="muted">{{ person.profile.public_name }}</span>
               </div>
               <a class="btn btn--secondary btn--sm suggestion-view" href="{% url 'social:profile_detail' username=person.username %}">View</a>
@@ -40,15 +42,20 @@
         <a class="sidebar-more" href="{% url 'social:user_search' %}">Discover more people</a>
       </section>
     {% endif %}
+
+    <p class="sidebar-footnote">SNAPGRAM &middot; Share the moment.</p>
   </div>
 {% else %}
-  <section class="card sidebar-stack-card" aria-label="About SNAPGRAM">
-    <div class="auth-badge">SNAPGRAM</div>
-    <h2 class="sidebar-promo-title">A brighter way to share</h2>
-    <p class="muted sidebar-promo-copy">Discover new perspectives, follow people you care about, and keep your favorite moments in one place.</p>
-    <div class="sidebar-promo-actions">
-      <a class="btn btn--secondary btn--sm" href="{% url 'social:user_search' %}">Discover people</a>
-      <a class="btn btn--sm" href="{% url 'accounts:register' %}">Join now</a>
-    </div>
-  </section>
+  <div class="sidebar-stack">
+    <section class="card sidebar-stack-card" aria-label="About SNAPGRAM">
+      <div class="auth-badge">SNAPGRAM</div>
+      <h2 class="sidebar-promo-title">A brighter way to share</h2>
+      <p class="muted sidebar-promo-copy">Discover new perspectives, follow people you care about, and keep your favorite moments in one place.</p>
+      <div class="sidebar-promo-actions">
+        <a class="btn btn--secondary btn--sm" href="{% url 'social:user_search' %}">Discover people</a>
+        <a class="btn btn--sm" href="{% url 'accounts:register' %}">Join now</a>
+      </div>
+    </section>
+    <p class="sidebar-footnote">SNAPGRAM &middot; Share the moment.</p>
+  </div>
 {% endif %}

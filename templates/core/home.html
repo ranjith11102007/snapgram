@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block body_class %}page-home{% endblock %}
+
 {% block title %}{% if user.is_authenticated %}Home{% else %}SNAPGRAM{% endif %} · Photos{% endblock %}
 
 {% block sidebar %}
@@ -9,10 +11,29 @@
 {% block content %}
   {% include "core/_stories_strip.html" %}
 
+  {% if user.is_authenticated %}
+    <section class="composer-card card" aria-label="Share something new">
+      <a class="composer-avatar" href="{% url 'accounts:profile_detail' username=user.username %}" aria-label="Your profile">
+        {% if user.profile.avatar %}
+          <img class="avatar avatar--sm" src="{{ user.profile.avatar.url }}" alt="">
+        {% else %}
+          <span class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ user.profile.initials }}</span>
+        {% endif %}
+      </a>
+      <a class="composer-prompt" href="{% url 'posts:create' %}">
+        <span>Share a photo with everyone...</span>
+      </a>
+      <div class="composer-actions">
+        <a class="btn btn--secondary btn--sm" href="{% url 'stories:create' %}">Add story</a>
+        <a class="btn btn--sm" href="{% url 'posts:create' %}">New post</a>
+      </div>
+    </section>
+  {% endif %}
+
   <div class="feed-layout feed-layout--home">
     <div class="feed-intro">
       <div>
-        <p class="eyebrow">Nocturne Gallery &middot; The Feed</p>
+        <p class="eyebrow">Your feed</p>
         <h1>Latest photos</h1>
         <p class="muted">Fresh posts from everyone on SNAPGRAM, newest first.</p>
       </div>

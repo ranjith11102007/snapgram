@@ -263,3 +263,102 @@ class UserSearchTests(TestCase):
         self.client.get(reverse("social:user_search"), {"q": "ghost"})
         self.assertEqual(User.objects.count(), count_before)
 
+
+
+class ProfileCardAndFollowJsonTests(FollowTestCase):
+    def make_post(self, author, caption):
+        import io
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        from apps.posts.models import Post
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (60, 60), (90, 120, 180)).save(buffer, format="PNG")
+        return Post.objects.create(
+            author=author,
+            caption=caption,
+            image=SimpleUploadedFile(
+                f"{caption}.png", buffer.getvalue(), content_type="image/png"
+            ),
+        )
+
+    def test_profile_card_is_public_and_shows_real_profile_data(self):
+        self.alice.profile.display_name = "Alice Rivera"
+        self.alice.profile.bio = "Sharing weekend light."
+        self.alice.profile.save()
+        post = self.make_post(self.alice, "Card photo")
+
+        response = self.client.get(reverse("social:profile_card", args=["alice"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "@alice")
+        self.assertContains(response, "Alice Rivera")
+        self.assertContains(response, "Sharing weekend light.")
+        self.assertContains(response, post.get_absolute_url())
+        self.assertContains(response, post.image.url)
+        self.assertContains(response, "View profile")
+        self.assertContains(response, "Log in to follow")
+        self.assertNotContains(response, "Edit profile")
+        self.assertNotContains(response, "data-hover-follow")
+
+        missing = self.client.get(reverse("social:profile_card", args=["nobody"]))
+        self.assertEqual(missing.status_code, 404)
+
+    def test_profile_card_actions_reflect_viewer_and_follow_state(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("social:profile_card", args=["bob"]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-action="follow"')
+        self.assertContains(response, ">Follow</button>")
+        self.assertContains(response, reverse("chat:start"))
+        self.assertContains(response, 'name="username" value="bob"')
+        self.assertContains(
+            response, reverse("social:toggle_follow", args=["bob"])
+        )
+
+        Follow.objects.create(follower=self.alice, following=self.bob)
+        response = self.client.get(reverse("social:profile_card", args=["bob"]))
+        self.assertContains(response, 'data-action="unfollow"')
+        self.assertContains(response, ">Unfollow</button>")
+
+        own_card = self.client.get(reverse("social:profile_card", args=["alice"]))
+        self.assertContains(own_card, "Edit profile")
+        self.assertNotContains(own_card, "data-hover-follow")
+
+    def test_toggle_follow_json_response_for_ajax_and_json_requests(self):
+        self.client.force_login(self.alice)
+        url = reverse("social:toggle_follow", args=["bob"])
+
+        response = self.client.post(url, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["type"], "follow")
+        self.assertTrue(response.json()["following"])
+        self.assertEqual(response.json()["followers_count"], 1)
+        self.assertEqual(response.json()["following_count"], 1)
+
+        response = self.client.post(
+            url,
+            data="{}",
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["type"], "unfollow")
+        self.assertFalse(response.json()["following"])
+        self.assertEqual(response.json()["followers_count"], 0)
+
+        self_response = self.client.post(
+            reverse("social:toggle_follow", args=["alice"]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(self_response.status_code, 403)
+        self.assertEqual(
+            self_response.json()["detail"], "You cannot follow yourself."
+        )
+
+    def test_profile_page_includes_follow_hooks_without_inline_script(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("social:profile_detail", args=["bob"]))
+        self.assertContains(response, 'class="btn btn--sm follow-button"')
+        self.assertContains(response, "data-followers-stat")
+        self.assertNotContains(response, "fetch('/u/'")

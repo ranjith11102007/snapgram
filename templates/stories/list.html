@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block body_class %}page-stories{% endblock %}
+
 {% block title %}Stories · SNAPGRAM{% endblock %}
 
 {% block content %}
@@ -39,7 +41,7 @@
           {% for entry in own_stories %}
             <li class="story-manage-row">
               <a href="{% url 'stories:view' pk=entry.story.pk %}">{{ entry.story.created_at|date:"M j, Y, g:i a" }}</a>
-              <span class="muted">{{ entry.story.items_count }} photo{{ entry.story.items_count|pluralize }} &middot; {{ entry.story.views_count }} view{{ entry.story.views_count|pluralize }} &middot; expires {{ entry.story.expires_at|date:"g:i a" }}</span>
+              <span class="muted">{% if entry.story.video_count %}{{ entry.story.items_count }} item{{ entry.story.items_count|pluralize }}{% else %}{{ entry.story.items_count }} photo{{ entry.story.items_count|pluralize }}{% endif %} &middot; {{ entry.story.views_count }} view{{ entry.story.views_count|pluralize }} &middot; expires {{ entry.story.expires_at|date:"g:i a" }}</span>
               <form method="post" action="{% url 'stories:delete' pk=entry.story.pk %}" class="inline-form">
                 {% csrf_token %}
                 <button type="submit" class="btn btn--danger btn--sm">Delete</button>
