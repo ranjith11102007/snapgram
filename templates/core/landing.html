@@ -1,0 +1,409 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block body_class %}page-landing{% endblock %}
+
+{% block title %}SNAPGRAM &middot; Your moments. Your people. Your world.{% endblock %}
+
+{% block content %}
+  {% url 'core:landing' as landing_url %}
+  <div class="landing-page">
+    <header class="landing-header" data-landing-header>
+      <div class="landing-container landing-header-inner">
+        <a class="landing-brand" href="{{ landing_url }}" aria-label="SNAPGRAM home">
+          <span class="landing-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+          </span>
+          <span class="landing-brand-word">SNAPGRAM</span>
+        </a>
+
+        <nav class="landing-nav" aria-label="Landing page sections">
+          <a href="#features">Features</a>
+          <a href="#about">About</a>
+        </nav>
+
+        <div class="landing-header-actions">
+          <a class="landing-header-login" href="{% url 'accounts:login' %}">Log in</a>
+          <a class="landing-btn landing-btn--primary landing-btn--sm" href="{% url 'accounts:register' %}">
+            <span>Sign Up</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6"/>
+            </svg>
+          </a>
+        </div>
+
+        <details class="landing-mobile-menu" data-landing-menu>
+          <summary class="landing-mobile-toggle">
+            <span>Menu</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16"/>
+            </svg>
+          </summary>
+          <div class="landing-mobile-panel">
+            <nav aria-label="Mobile landing page sections">
+              <a href="#features">Features</a>
+              <a href="#about">About</a>
+            </nav>
+            <div class="landing-mobile-actions">
+              <a class="landing-btn landing-btn--secondary" href="{% url 'accounts:login' %}">Log in</a>
+              <a class="landing-btn landing-btn--primary" href="{% url 'accounts:register' %}">Sign Up</a>
+            </div>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <section class="landing-hero" aria-labelledby="landing-hero-title">
+      <div class="landing-hero-ambient" aria-hidden="true">
+        <span class="landing-blob landing-blob--pink"></span>
+        <span class="landing-blob landing-blob--violet"></span>
+        <span class="landing-blob landing-blob--peach"></span>
+        <span class="landing-blob landing-blob--sky"></span>
+      </div>
+
+      <div class="landing-container landing-hero-grid">
+        <div class="landing-hero-copy">
+          <p class="landing-eyebrow">
+            <span class="landing-eyebrow-dot" aria-hidden="true"></span>
+            A brighter place to share
+          </p>
+          <h1 class="landing-hero-title" id="landing-hero-title">
+            <span>Your moments.</span>
+            <span>Your people.</span>
+            <span class="landing-hero-title-accent">Your world.</span>
+          </h1>
+          <p class="landing-hero-lead">
+            Share the photos that make up your everyday, follow the people who matter, and discover new moments worth keeping.
+          </p>
+          <div class="landing-hero-actions">
+            <a class="landing-btn landing-btn--primary landing-btn--lg" href="{% url 'accounts:register' %}">
+              <span>Create your account</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6"/>
+              </svg>
+            </a>
+            <a class="landing-btn landing-btn--ghost landing-btn--lg" href="{% url 'accounts:login' %}">Log in</a>
+          </div>
+          <ul class="landing-hero-points" aria-label="What you can do on SNAPGRAM">
+            <li>
+              <span aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.2 4.2L19 6.5"/></svg>
+              </span>
+              Share photos
+            </li>
+            <li>
+              <span aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.2 4.2L19 6.5"/></svg>
+              </span>
+              Find your people
+            </li>
+            <li>
+              <span aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.2 4.2L19 6.5"/></svg>
+              </span>
+              Make it yours
+            </li>
+          </ul>
+        </div>
+
+        <div class="landing-hero-art">
+          <div class="landing-hero-stage" role="img" aria-label="A bright collage of SNAPGRAM photo cards with a floating likes card and a find-your-people card.">
+            <span class="landing-stage-glow" aria-hidden="true"></span>
+            <span class="landing-stage-ring" aria-hidden="true"></span>
+
+            <svg class="landing-doodle landing-doodle--spark" viewBox="0 0 72 74" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" aria-hidden="true">
+              <path d="M16 54 9 67"/>
+              <path d="M35 35V20"/>
+              <path d="m53 49 13-6"/>
+            </svg>
+            <svg class="landing-doodle landing-doodle--swirl" viewBox="0 0 86 48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 34c15-27 35-32 44-18 7 11-9 23-17 14-7-8 11-22 47-15"/>
+            </svg>
+
+            <figure class="landing-polaroid landing-polaroid--main" aria-hidden="true">
+              <div class="landing-polaroid-photo">
+                <img
+                  src="{% static 'img/auth-login.webp' %}"
+                  alt=""
+                  width="960"
+                  height="1200"
+                  decoding="async"
+                  fetchpriority="high"
+                >
+              </div>
+              <figcaption class="landing-polaroid-caption">
+                <span class="landing-polaroid-heart">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7-4.4-9.2-8.4A5 5 0 0 1 12 6a5 5 0 0 1 9.2 6.6C19 16.6 12 21 12 21z"/></svg>
+                </span>
+                <span>Golden hour, kept close.</span>
+              </figcaption>
+            </figure>
+
+            <figure class="landing-polaroid landing-polaroid--small" aria-hidden="true">
+              <div class="landing-polaroid-photo">
+                <img
+                  src="{% static 'img/auth-register.webp' %}"
+                  alt=""
+                  width="960"
+                  height="1200"
+                  loading="lazy"
+                  decoding="async"
+                >
+              </div>
+            </figure>
+
+            <div class="landing-float-card landing-float-card--likes" aria-hidden="true">
+              <span class="landing-float-icon landing-float-icon--heart">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7-4.4-9.2-8.4A5 5 0 0 1 12 6a5 5 0 0 1 9.2 6.6C19 16.6 12 21 12 21z"/></svg>
+              </span>
+              <span class="landing-float-copy">
+                <strong>Likes</strong>
+                <small>Show some love</small>
+              </span>
+            </div>
+
+            <div class="landing-float-card landing-float-card--people" aria-hidden="true">
+              <span class="landing-mini-avatars">
+                <span class="landing-mini-avatar landing-mini-avatar--one">A</span>
+                <span class="landing-mini-avatar landing-mini-avatar--two">J</span>
+                <span class="landing-mini-avatar landing-mini-avatar--three">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                </span>
+              </span>
+              <span class="landing-float-copy">
+                <strong>Find your people</strong>
+                <small>Follow &amp; connect</small>
+              </span>
+            </div>
+
+            <span class="landing-sticker landing-sticker--heart" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7-4.4-9.2-8.4A5 5 0 0 1 12 6a5 5 0 0 1 9.2 6.6C19 16.6 12 21 12 21z"/></svg>
+            </span>
+            <span class="landing-sticker landing-sticker--star" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>
+            </span>
+            <span class="landing-sticker landing-sticker--camera" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>
+                <circle cx="12" cy="13" r="3.5"/>
+              </svg>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-preview" id="preview" aria-labelledby="landing-preview-title">
+      <div class="landing-container">
+        <header class="landing-section-head landing-section-head--center">
+          <p class="landing-eyebrow landing-eyebrow--plain">Inside SNAPGRAM</p>
+          <h2 id="landing-preview-title">A feed that feels like <span>your corner of the world.</span></h2>
+          <p>Take a look at the real SNAPGRAM interface: a familiar photo feed, clear profiles and simple ways to connect with the people around you.</p>
+        </header>
+        {% include "core/_landing_preview.html" %}
+      </div>
+    </section>
+
+    <section class="landing-features" id="features" aria-labelledby="landing-features-title">
+      <div class="landing-container">
+        <header class="landing-section-head">
+          <p class="landing-eyebrow landing-eyebrow--plain">Features</p>
+          <h2 id="landing-features-title">Everything you need to <span>share your world.</span></h2>
+          <p>Simple, focused tools for the photos and people that matter to you.</p>
+        </header>
+
+        <div class="landing-feature-grid">
+          <article class="landing-feature landing-feature--pink">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 16-5-5-9 9"/></svg>
+            </span>
+            <h3>Photo sharing</h3>
+            <p>Share the photos that capture your everyday, from big celebrations to quiet afternoons.</p>
+          </article>
+
+          <article class="landing-feature landing-feature--violet">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/><path d="M7 13h10M7 16.5h6"/></svg>
+            </span>
+            <h3>Feed</h3>
+            <p>See the newest posts from across SNAPGRAM in one simple, up-to-date feed.</p>
+          </article>
+
+          <article class="landing-feature landing-feature--sun">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+            </span>
+            <h3>Profiles</h3>
+            <p>Make your profile your own with a display name, bio, photo, website and location.</p>
+          </article>
+
+          <article class="landing-feature landing-feature--sky">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg>
+            </span>
+            <h3>Following</h3>
+            <p>Follow people you care about so their moments stay close by.</p>
+          </article>
+
+          <article class="landing-feature landing-feature--rose">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5l-1.3-1.18C5.6 14.75 2.5 11.94 2.5 8.5 2.5 5.7 4.7 3.5 7.5 3.5c1.58 0 3.1.74 4.5 2.13 1.4-1.39 2.92-2.13 4.5-2.13 2.8 0 5 2.2 5 5 0 3.44-3.1 6.25-8.2 10.82L12 20.5z"/></svg>
+            </span>
+            <h3>Likes</h3>
+            <p>Show appreciation for a photo with a like and see what resonates with others.</p>
+          </article>
+
+          <article class="landing-feature landing-feature--peach">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/></svg>
+            </span>
+            <h3>Comments</h3>
+            <p>Start a conversation under the photos you love.</p>
+          </article>
+
+          <article class="landing-feature landing-feature--lilac">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+            </span>
+            <h3>Notifications</h3>
+            <p>Keep up with the activity that matters to you in one clear place.</p>
+          </article>
+
+          <article class="landing-feature landing-feature--mint">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            </span>
+            <h3>Discovery</h3>
+            <p>Search for new people and profiles to follow, and bring fresh faces into your feed.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-about" id="about" aria-labelledby="landing-about-title">
+      <div class="landing-container">
+        <div class="landing-about-card">
+          <span class="landing-about-orb landing-about-orb--one" aria-hidden="true"></span>
+          <span class="landing-about-orb landing-about-orb--two" aria-hidden="true"></span>
+
+          <header class="landing-about-head">
+            <div>
+              <p class="landing-eyebrow landing-eyebrow--plain">About SNAPGRAM</p>
+              <h2 id="landing-about-title">How SNAPGRAM works</h2>
+            </div>
+            <p>No complicated setup. Just the people you care about and the moments you want to remember.</p>
+          </header>
+
+          <ol class="landing-steps">
+            <li class="landing-step">
+              <span class="landing-step-number">01</span>
+              <span class="landing-step-icon landing-step-icon--pink" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></svg>
+              </span>
+              <h3>Join</h3>
+              <p>Create your SNAPGRAM account with your name, username and email.</p>
+            </li>
+            <li class="landing-step">
+              <span class="landing-step-number">02</span>
+              <span class="landing-step-icon landing-step-icon--violet" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="9" r="3"/><circle cx="17" cy="9" r="3"/><path d="M2.5 20a5.5 5.5 0 0 1 11 0M13.5 20a4.5 4.5 0 0 1 8 0"/></svg>
+              </span>
+              <h3>Connect</h3>
+              <p>Follow the people you care about and discover new profiles to bring into your world.</p>
+            </li>
+            <li class="landing-step">
+              <span class="landing-step-number">03</span>
+              <span class="landing-step-icon landing-step-icon--sun" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 16-5-5-9 9"/></svg>
+              </span>
+              <h3>Share</h3>
+              <p>Post your photos, then like and comment on the moments you love.</p>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="landing-cta" aria-labelledby="landing-cta-title">
+      <div class="landing-container">
+        <div class="landing-cta-card">
+          <span class="landing-cta-shape landing-cta-shape--one" aria-hidden="true"></span>
+          <span class="landing-cta-shape landing-cta-shape--two" aria-hidden="true"></span>
+          <span class="landing-cta-spark landing-cta-spark--one" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.8 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>
+          </span>
+          <span class="landing-cta-spark landing-cta-spark--two" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>
+          </span>
+
+          <div class="landing-cta-copy">
+            <p class="landing-cta-eyebrow">Your space to share</p>
+            <h2 id="landing-cta-title">Your world is waiting.</h2>
+            <p>Join SNAPGRAM and start sharing the moments that make up your everyday.</p>
+          </div>
+          <div class="landing-cta-actions">
+            <a class="landing-btn landing-btn--white landing-btn--lg" href="{% url 'accounts:register' %}">
+              <span>Create your account</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14M13 6l6 6-6 6"/>
+              </svg>
+            </a>
+            <a class="landing-btn landing-btn--glass landing-btn--lg" href="{% url 'accounts:login' %}">Log in</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="landing-footer">
+      <div class="landing-container">
+        <div class="landing-footer-grid">
+          <div class="landing-footer-brand">
+            <a class="landing-brand" href="{{ landing_url }}" aria-label="SNAPGRAM home">
+              <span class="landing-brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>
+                  <circle cx="12" cy="13" r="3.5"/>
+                </svg>
+              </span>
+              <span class="landing-brand-word">SNAPGRAM</span>
+            </a>
+            <p>A bright place for the photos, people and moments that make up your everyday.</p>
+            <p class="landing-footer-tagline">Share Moments. Connect People.</p>
+          </div>
+
+          <nav class="landing-footer-col" aria-label="Explore SNAPGRAM">
+            <h2>Explore</h2>
+            <a href="#preview">App preview</a>
+            <a href="#features">Features</a>
+            <a href="#about">How it works</a>
+          </nav>
+
+          <nav class="landing-footer-col" aria-label="Get started with SNAPGRAM">
+            <h2>Get started</h2>
+            <a href="{% url 'accounts:login' %}">Log in</a>
+            <a href="{% url 'accounts:register' %}">Create account</a>
+          </nav>
+
+          <div class="landing-footer-note">
+            <span class="landing-footer-note-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            </span>
+            <p>Made for the moments you want to keep.</p>
+          </div>
+        </div>
+
+        <div class="landing-footer-bottom">
+          <p>&copy; {% now "Y" %} SNAPGRAM. All rights reserved.</p>
+          <p>Photos. People. Your world.</p>
+        </div>
+      </div>
+    </footer>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/landing.js' %}" defer></script>
+{% endblock %}

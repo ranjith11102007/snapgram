@@ -215,6 +215,7 @@ class ProfileCollectionAndNavigationTests(FeedTestCase):
         response = self.client.post(
             reverse("accounts:register"),
             {
+                "full_name": "New User",
                 "username": "newuser",
                 "email": "newuser@example.com",
                 "password1": PASSWORD,
@@ -543,3 +544,111 @@ class AppShellLayoutTests(FeedTestCase):
         response = self.client.get(reverse("core:home"))
         self.assertEqual(response.context["story_authors"], [])
         self.assertNotContains(response, 'class="stories-strip"')
+
+
+class LandingPageTests(TestCase):
+    """Public landing page route, content and redirects."""
+
+    def test_landing_route_is_separate_and_renders_for_anonymous_visitors(self):
+        self.assertEqual(reverse("core:landing"), "/welcome/")
+        self.assertNotEqual(reverse("core:landing"), reverse("core:home"))
+        response = self.client.get(reverse("core:landing"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "core/landing.html")
+        self.assertContains(response, 'class="page-landing"')
+
+    def test_landing_renders_all_required_sections(self):
+        response = self.client.get(reverse("core:landing"))
+        self.assertContains(response, "Your moments.")
+        self.assertContains(response, "Your people.")
+        self.assertContains(response, "Your world.")
+        self.assertContains(response, 'id="preview"')
+        self.assertContains(response, 'id="features"')
+        self.assertContains(response, 'id="about"')
+        self.assertContains(response, "How SNAPGRAM works")
+        for step in ("Join", "Connect", "Share"):
+            self.assertContains(response, f"<h3>{step}</h3>")
+        self.assertContains(response, "Your world is waiting.")
+        self.assertContains(response, "landing-footer")
+        self.assertContains(response, 'href="#features"', count=3)
+        self.assertContains(response, 'href="#about"', count=3)
+
+    def test_landing_lists_only_the_eight_implemented_features(self):
+        response = self.client.get(reverse("core:landing"))
+        feature_areas = (
+            "Photo sharing",
+            "Feed",
+            "Profiles",
+            "Following",
+            "Likes",
+            "Comments",
+            "Notifications",
+            "Discovery",
+        )
+        for area in feature_areas:
+            self.assertContains(response, f"<h3>{area}</h3>", count=1)
+        self.assertContains(response, "landing-feature-grid")
+        self.assertContains(response, "landing-feature ", count=8)
+
+    def test_landing_navigation_and_ctas_use_existing_auth_routes(self):
+        response = self.client.get(reverse("core:landing"))
+        login_url = reverse("accounts:login")
+        register_url = reverse("accounts:register")
+        self.assertContains(response, f'href="{login_url}"')
+        self.assertContains(response, f'href="{register_url}"')
+        self.assertGreaterEqual(response.content.decode().count(f'href="{login_url}"'), 4)
+        self.assertGreaterEqual(response.content.decode().count(f'href="{register_url}"'), 4)
+
+    def test_landing_reuses_local_brand_assets(self):
+        response = self.client.get(reverse("core:landing"))
+        self.assertContains(response, "img/auth-login.webp")
+        self.assertContains(response, "img/auth-register.webp")
+        self.assertContains(response, "js/landing.js")
+        self.assertNotContains(response, 'src="http')
+        self.assertNotContains(response, 'href="http')
+
+    def test_interface_preview_is_static_and_has_no_fake_controls(self):
+        response = self.client.get(reverse("core:landing"))
+        content = response.content.decode()
+        self.assertIn('class="landing-preview-figure"', content)
+        preview = content.split('class="landing-preview-figure"', 1)[1].split("</figure>", 1)[0]
+        self.assertIn('role="img"', preview)
+        self.assertIn('aria-hidden="true"', preview)
+        for interactive in ("<a ", "<button", "<form", "<input", "<select", "<textarea"):
+            self.assertNotIn(interactive, preview)
+        self.assertIn("Latest photos", preview)
+        self.assertIn("Suggested for you", preview)
+
+    def test_authenticated_visitor_is_redirected_from_landing_to_feed(self):
+        user = User.objects.create_user(
+            username="landinguser",
+            email="landing@example.com",
+            password=PASSWORD,
+        )
+        self.client.force_login(user)
+        response = self.client.get(reverse("core:landing"))
+        self.assertRedirects(
+            response,
+            reverse("core:home"),
+            fetch_redirect_response=False,
+        )
+        followed = self.client.get(reverse("core:landing"), follow=True)
+        self.assertContains(followed, "Latest photos")
+        self.assertNotContains(followed, "Your moments.")
+
+    def test_root_still_renders_the_feed_for_both_visitor_states(self):
+        anonymous = self.client.get(reverse("core:home"))
+        self.assertEqual(anonymous.status_code, 200)
+        self.assertContains(anonymous, "Latest photos")
+        self.assertNotContains(anonymous, "Your moments.")
+
+        user = User.objects.create_user(
+            username="feeduser",
+            email="feed@example.com",
+            password=PASSWORD,
+        )
+        self.client.force_login(user)
+        authenticated = self.client.get(reverse("core:home"))
+        self.assertEqual(authenticated.status_code, 200)
+        self.assertContains(authenticated, "Latest photos")
+        self.assertNotContains(authenticated, "Your moments.")

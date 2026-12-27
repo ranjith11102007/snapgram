@@ -1,5 +1,6 @@
 """Registration, authentication, and public profile views."""
 
+from django.conf import settings as django_settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -24,7 +25,7 @@ from apps.posts.models import Post, SavedPost
 from apps.posts.services import attach_like_state, attach_saved_state
 from apps.social.services import follower_count, following_count, is_following
 
-from .forms import ProfileEditForm, RegistrationForm
+from .forms import ProfileEditForm, RegistrationForm, SnapgramAuthenticationForm
 from .models import Profile, User
 from .services import delete_avatar_file
 
@@ -49,7 +50,17 @@ def register(request):
 
 class SnapgramLoginView(LoginView):
     template_name = "accounts/login.html"
+    authentication_form = SnapgramAuthenticationForm
     redirect_authenticated_user = True
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        if form.cleaned_data.get("remember_me"):
+            self.request.session.set_expiry(django_settings.SESSION_COOKIE_AGE)
+        else:
+            # End the session when the browser closes.
+            self.request.session.set_expiry(0)
+        return response
 
 
 class SnapgramLogoutView(LogoutView):

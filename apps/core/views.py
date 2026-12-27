@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.db import connection
 from django.db.models import Count, Exists, OuterRef
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 
 from apps.posts.models import Post, SavedPost
 from apps.posts.services import attach_like_state
@@ -28,6 +28,13 @@ def _suggested_users(user, limit=5):
         .select_related("profile")
         .order_by("username")[:limit]
     )
+
+
+def landing_page(request):
+    """Public landing page; signed-in visitors go straight to the feed."""
+    if request.user.is_authenticated:
+        return redirect("core:home")
+    return render(request, "core/landing.html")
 
 
 def home_feed(request):
