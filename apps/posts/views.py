@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError as DjangoValidationError
 from django.db import transaction
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -80,24 +81,47 @@ def post_detail(request, pk):
     )
 
 
+def _wants_json(request):
+    return (
+        request.headers.get("x-requested-with") == "XMLHttpRequest"
+        or "application/json" in request.headers.get("accept", "")
+    )
+
+
 @login_required
 @require_POST
 def toggle_like(request, pk):
     """POST: like or unlike a post.
 
-    Idempotent: clicking like twice is a no-op; same for unlike.
-    Returns JSON with new like count and user state.
+    Explicit ``like`` and ``unlike`` actions are idempotent; without an action
+    the current state is toggled. Browser form posts redirect back to the post,
+    while JavaScript requests receive the new state and count as JSON.
     """
     post = get_object_or_404(Post, pk=pk)
     action = request.POST.get("action")
+    liked_before = is_liked(request.user, post)
 
-    if action == "unlike" or (action is None and is_liked(request.user, post)):
-        unlike_post(request.user, post)
-        messages.success(request, "You unliked this post.")
-    elif action == "like" or action is None:
+    if action == "like" or (action not in {"unlike", "like"} and not liked_before):
         like_post(request.user, post)
-        messages.success(request, "You liked this post.")
+        liked = True
+        message = "You liked this post."
+    else:
+        unlike_post(request.user, post)
+        liked = False
+        message = "You unliked this post."
 
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "ok": True,
+                "post_id": post.pk,
+                "liked": liked,
+                "like_count": post.likes.count(),
+                "action": "unlike" if liked else "like",
+            }
+        )
+
+    messages.success(request, message)
     return redirect("posts:detail", pk=pk)
 
 

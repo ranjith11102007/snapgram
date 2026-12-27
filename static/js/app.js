@@ -249,17 +249,221 @@
     });
   });
 
-  // Like buttons give a springy pulse while the server confirms the toggle.
-  document.querySelectorAll(".like-form").forEach(function (form) {
-    form.addEventListener("submit", function () {
-      var button = form.querySelector(".like-button");
-      if (!button) {
-        return;
+  // Like buttons update without leaving the page; double-tap likes post images.
+  var DOUBLE_TAP_WINDOW = 320;
+  var likeQueues = {};
+  var likeSequences = {};
+  var confirmedLikeStates = {};
+
+  function postLikeButtons(postId) {
+    return document.querySelectorAll('.like-button[data-post-id="' + postId + '"]');
+  }
+
+  function postLikeCounts(postId) {
+    return document.querySelectorAll('[data-like-count="' + postId + '"]');
+  }
+
+  function currentPostLikeState(postId) {
+    var button = document.querySelector('.like-button[data-post-id="' + postId + '"]');
+    var countElement = document.querySelector('[data-like-count="' + postId + '"]');
+    return {
+      liked: button ? button.getAttribute("data-action") === "unlike" : false,
+      count: countElement ? parseInt(countElement.textContent, 10) || 0 : 0
+    };
+  }
+
+  function setPostLikeUI(postId, liked, count) {
+    postLikeButtons(postId).forEach(function (button) {
+      button.setAttribute("data-action", liked ? "unlike" : "like");
+      button.setAttribute("aria-pressed", liked ? "true" : "false");
+      button.setAttribute("aria-label", (liked ? "Unlike" : "Like") + " post");
+      button.setAttribute("title", liked ? "Unlike" : "Like");
+      var label = button.querySelector(".like-label");
+      if (label) {
+        label.textContent = liked ? "Liked" : "Like";
       }
+    });
+    if (typeof count === "number" && !isNaN(count)) {
+      postLikeCounts(postId).forEach(function (element) {
+        element.textContent = String(count);
+      });
+    }
+  }
+
+  function pulseLikeButtons(postId) {
+    postLikeButtons(postId).forEach(function (button) {
       button.classList.remove("is-pulsing");
       // Force a reflow so rapid repeated clicks restart the animation.
       void button.offsetWidth;
       button.classList.add("is-pulsing");
+    });
+  }
+
+  function requestPostLike(postId, action) {
+    var button = document.querySelector('.like-button[data-post-id="' + postId + '"]');
+    var form = button ? button.form : null;
+    if (!button || !form) {
+      return Promise.reject(new Error("Like unavailable"));
+    }
+    var token = form.querySelector('input[name="csrfmiddlewaretoken"]');
+    var body = new URLSearchParams();
+    body.set("action", action);
+    if (token) {
+      body.set("csrfmiddlewaretoken", token.value);
+    }
+    return fetch(form.action, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "Accept": "application/json",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "X-CSRFToken": token ? token.value : "",
+        "X-Requested-With": "XMLHttpRequest"
+      },
+      body: body.toString()
+    }).then(function (response) {
+      if (!response.ok) {
+        throw new Error("Like request failed");
+      }
+      var contentType = response.headers.get("content-type") || "";
+      if (contentType.indexOf("application/json") === -1) {
+        throw new Error("Unexpected like response");
+      }
+      return response.json();
+    });
+  }
+
+  function performLikeAction(postId, action) {
+    var previous = currentPostLikeState(postId);
+    if (!confirmedLikeStates[postId]) {
+      confirmedLikeStates[postId] = {
+        liked: previous.liked,
+        count: previous.count
+      };
+    }
+    var nextLiked = action === "like" ? true : action === "unlike" ? false : !previous.liked;
+    var nextCount = previous.count;
+    if (nextLiked && !previous.liked) {
+      nextCount += 1;
+    }
+    if (!nextLiked && previous.liked) {
+      nextCount = Math.max(0, nextCount - 1);
+    }
+
+    setPostLikeUI(postId, nextLiked, nextCount);
+    pulseLikeButtons(postId);
+
+    var sequence = (likeSequences[postId] || 0) + 1;
+    likeSequences[postId] = sequence;
+    var previousRequest = likeQueues[postId] || Promise.resolve();
+    var request = previousRequest.catch(function () {}).then(function () {
+      return requestPostLike(postId, action);
+    }).then(function (data) {
+      var serverState = {
+        liked: Boolean(data.liked),
+        count: Number(data.like_count)
+      };
+      confirmedLikeStates[postId] = serverState;
+      if (likeSequences[postId] !== sequence) {
+        return;
+      }
+      setPostLikeUI(postId, serverState.liked, serverState.count);
+    }).catch(function () {
+      if (likeSequences[postId] !== sequence) {
+        return;
+      }
+      var confirmed = confirmedLikeStates[postId] || previous;
+      setPostLikeUI(postId, confirmed.liked, confirmed.count);
+      showToast("Couldn't update like. Please try again.");
+    });
+    likeQueues[postId] = request;
+    return request;
+  }
+
+  function showPostHeartBurst(link, clientX, clientY) {
+    link.querySelectorAll(".post-heart-burst").forEach(function (node) {
+      node.remove();
+    });
+    var heart = document.createElement("span");
+    heart.className = "post-heart-burst";
+    heart.setAttribute("aria-hidden", "true");
+    heart.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+    if ((clientX || clientY) && typeof clientX === "number" && typeof clientY === "number") {
+      var rect = link.getBoundingClientRect();
+      heart.style.left = Math.round(clientX - rect.left) + "px";
+      heart.style.top = Math.round(clientY - rect.top) + "px";
+    }
+    link.appendChild(heart);
+    window.setTimeout(function () {
+      heart.remove();
+    }, 900);
+  }
+
+  document.querySelectorAll(".post-image-link[data-post-id]").forEach(function (link) {
+    var postId = link.getAttribute("data-post-id");
+    var lastTapTime = 0;
+    var singleTapTimer = null;
+
+    function hasLikeAction() {
+      return document.querySelector('.like-button[data-post-id="' + postId + '"]') !== null;
+    }
+
+    function cancelSingleTap() {
+      if (singleTapTimer) {
+        window.clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+      }
+    }
+
+    link.addEventListener("click", function (event) {
+      if (
+        event.defaultPrevented ||
+        (event.button && event.button !== 0) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.detail === 0 ||
+        !hasLikeAction()
+      ) {
+        return;
+      }
+
+      var now = Date.now();
+      if (lastTapTime && now - lastTapTime <= DOUBLE_TAP_WINDOW) {
+        event.preventDefault();
+        cancelSingleTap();
+        lastTapTime = 0;
+        showPostHeartBurst(link, event.clientX, event.clientY);
+        performLikeAction(postId, "like");
+        return;
+      }
+
+      event.preventDefault();
+      lastTapTime = now;
+      cancelSingleTap();
+      var destination = link.href;
+      singleTapTimer = window.setTimeout(function () {
+        singleTapTimer = null;
+        lastTapTime = 0;
+        window.location.href = destination;
+      }, DOUBLE_TAP_WINDOW);
+    });
+  });
+
+  document.querySelectorAll(".like-form").forEach(function (form) {
+    form.addEventListener("submit", function (event) {
+      var button = form.querySelector(".like-button");
+      if (!button || typeof window.fetch !== "function") {
+        return;
+      }
+      var postId = button.getAttribute("data-post-id");
+      if (!postId) {
+        return;
+      }
+      event.preventDefault();
+      var action = button.getAttribute("data-action") === "unlike" ? "unlike" : "like";
+      performLikeAction(postId, action);
     });
   });
 

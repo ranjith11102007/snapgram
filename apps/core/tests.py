@@ -168,13 +168,17 @@ class HomeFeedTests(FeedTestCase):
         self.client.force_login(self.bob)
         self.client.post(reverse("posts:toggle_like", args=[post.pk]))
         response = self.client.get(reverse("core:home"))
-        self.assertContains(response, '<span class="like-count small-count">1</span>')
+        self.assertContains(
+            response,
+            f'<span class="like-count small-count" data-like-count="{post.pk}">1</span>',
+        )
         self.assertContains(response, 'data-action="unlike"')
 
         self.client.force_login(self.alice)
         viewer_response = self.client.get(reverse("core:home"))
         self.assertContains(
-            viewer_response, '<span class="like-count small-count">1</span>'
+            viewer_response,
+            f'<span class="like-count small-count" data-like-count="{post.pk}">1</span>',
         )
         self.assertContains(viewer_response, 'data-action="like"')
 

@@ -428,8 +428,20 @@ select {
   opacity: 1;
 }
 
+.like-icon--filled {
+  display: none;
+}
+
 .like-button[data-action="unlike"] {
   color: var(--danger);
+}
+
+.like-button[data-action="unlike"] .like-icon--filled {
+  display: block;
+}
+
+.like-button[data-action="unlike"] .like-icon--outline {
+  display: none;
 }
 
 .like-button.is-pulsing {
@@ -1478,6 +1490,7 @@ body.page-people .app-content-grid {
   display: block;
   background: var(--surface-2);
   overflow: hidden;
+  touch-action: manipulation;
 }
 
 .post-image {
@@ -1486,6 +1499,47 @@ body.page-people .app-content-grid {
   aspect-ratio: 4 / 5;
   object-fit: cover;
   background: var(--surface-2);
+}
+
+.post-heart-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  display: block;
+  color: #ff2d55;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35));
+  animation: postHeartBurst 0.8s ease-out forwards;
+}
+
+.post-heart-burst svg {
+  display: block;
+  width: clamp(74px, 22vw, 112px);
+  height: auto;
+  fill: currentColor;
+}
+
+@keyframes postHeartBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35) rotate(-10deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.16) rotate(4deg);
+  }
+  36% {
+    transform: translate(-50%, -50%) scale(0.98) rotate(0deg);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -54%) scale(1.12);
+  }
 }
 
 .page-post .post-image {
@@ -4496,6 +4550,11 @@ a.stat:hover .stat-label {
 
   .post-card::after {
     display: none;
+  }
+
+  .post-heart-burst {
+    animation: none !important;
+    opacity: 1;
   }
 }
 

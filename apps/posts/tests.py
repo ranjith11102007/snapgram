@@ -650,6 +650,118 @@ class PostDisplayTests(PostTestCase):
         self.assertContains(response, "Test comment")
 
 
+class PostLikeAjaxTests(PostTestCase):
+    def setUp(self):
+        super().setUp()
+        self.post = Post.objects.create(
+            author=self.alice,
+            caption="Double tap target",
+            image=make_image_upload("double-tap.png"),
+        )
+        self.like_url = reverse("posts:toggle_like", args=[self.post.pk])
+
+    def post_like(self, action=None):
+        data = {"action": action} if action is not None else {}
+        return self.client.post(
+            self.like_url,
+            data,
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+
+    def test_ajax_like_returns_json_and_updates_count(self):
+        self.client.force_login(self.bob)
+        response = self.post_like("like")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "ok": True,
+                "post_id": self.post.pk,
+                "liked": True,
+                "like_count": 1,
+                "action": "unlike",
+            },
+        )
+        self.assertTrue(
+            PostLike.objects.filter(user=self.bob, post=self.post).exists()
+        )
+
+    def test_repeated_like_action_is_idempotent(self):
+        self.client.force_login(self.bob)
+        first = self.post_like("like")
+        second = self.post_like("like")
+
+        self.assertTrue(first.json()["liked"])
+        self.assertEqual(second.json()["liked"], True)
+        self.assertEqual(second.json()["like_count"], 1)
+        self.assertEqual(
+            PostLike.objects.filter(user=self.bob, post=self.post).count(), 1
+        )
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.alice,
+                actor=self.bob,
+                post=self.post,
+                notification_type=Notification.Type.LIKE,
+            ).count(),
+            1,
+        )
+
+    def test_ajax_unlike_returns_json_and_removes_like(self):
+        self.client.force_login(self.bob)
+        self.post_like("like")
+        response = self.post_like("unlike")
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertFalse(data["liked"])
+        self.assertEqual(data["like_count"], 0)
+        self.assertEqual(data["action"], "like")
+        self.assertFalse(
+            PostLike.objects.filter(user=self.bob, post=self.post).exists()
+        )
+
+    def test_ajax_without_action_toggles_like(self):
+        self.client.force_login(self.bob)
+        first = self.post_like()
+        second = self.post_like()
+
+        self.assertTrue(first.json()["liked"])
+        self.assertEqual(first.json()["like_count"], 1)
+        self.assertFalse(second.json()["liked"])
+        self.assertEqual(second.json()["like_count"], 0)
+
+    def test_ajax_like_requires_login(self):
+        response = self.post_like("like")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("accounts:login"), response.url)
+        self.assertFalse(PostLike.objects.filter(post=self.post).exists())
+
+    def test_json_accept_header_returns_json(self):
+        self.client.force_login(self.bob)
+        response = self.client.post(
+            self.like_url,
+            {"action": "like"},
+            HTTP_ACCEPT="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/json")
+        self.assertTrue(response.json()["liked"])
+
+    def test_post_markup_supports_double_tap_and_live_like_state(self):
+        self.client.force_login(self.bob)
+        for url in (self.post.get_absolute_url(), reverse("core:home")):
+            response = self.client.get(url)
+            self.assertContains(response, f'class="post-image-link"')
+            self.assertContains(response, f'data-post-id="{self.post.pk}"')
+            self.assertContains(response, f'data-like-count="{self.post.pk}"')
+            self.assertContains(response, "like-icon--outline")
+            self.assertContains(response, "like-icon--filled")
+
+
 class SavedPostTests(PostTestCase):
     def setUp(self):
         super().setUp()
