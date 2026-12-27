@@ -125,6 +125,30 @@ class ChatViewTests(ChatBaseTestCase):
             reverse("chat:inbox"),
         )
 
+    def test_inbox_uses_direct_layout_and_panel_links(self):
+        conversation = get_or_create_conversation(self.alice, self.bob)
+        send_message(conversation, self.bob, "Hello direct")
+        self.client.force_login(self.alice)
+
+        response = self.client.get(reverse("chat:inbox"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-direct-inbox")
+        self.assertContains(response, "Your messages")
+        self.assertContains(response, "data-direct-compose")
+        self.assertContains(response, "Start a conversation")
+        self.assertContains(response, "Hello direct")
+        self.assertContains(
+            response,
+            reverse("chat:thread_panel", args=[conversation.pk]),
+        )
+
+    def test_sidebar_messages_link_opens_full_inbox_not_drawer(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("core:home"))
+        self.assertNotContains(response, "data-messages-open")
+        self.assertContains(response, reverse("chat:inbox"))
+        self.assertContains(response, "data-messages-launcher")
+
     def test_only_participants_can_read_send_or_poll(self):
         conversation = get_or_create_conversation(self.alice, self.bob)
         thread_url = reverse("chat:thread", args=[conversation.pk])

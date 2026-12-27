@@ -686,27 +686,6 @@
     }
 
     document.addEventListener("click", function (event) {
-      var trigger = event.target.closest
-        ? event.target.closest("[data-messages-open]")
-        : null;
-      if (
-        trigger &&
-        panel &&
-        (trigger.closest(".app-sidebar") || trigger.closest(".mobile-bottom-nav"))
-      ) {
-        if (
-          event.metaKey ||
-          event.ctrlKey ||
-          event.shiftKey ||
-          event.altKey ||
-          event.button > 0
-        ) {
-          return;
-        }
-        event.preventDefault();
-        setDrawerOpen(true);
-        return;
-      }
       if (panel && !panel.hidden && !drawer.contains(event.target)) {
         setDrawerOpen(false);
       }
