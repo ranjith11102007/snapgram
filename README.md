@@ -111,6 +111,18 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 - Replacing or deleting a post photo removes the old file after the database transaction commits.
 - All profiles and posts are public in v1; the home feed, likes, comments, follows, and notifications were added in later phases.
 
+## Reels
+
+| Page | URL | Access |
+| --- | --- | --- |
+| Reels feed | `/reels/` | Public (newest first, 6 per page) |
+| Create a reel | `/reels/new/` | Authenticated |
+
+- A reel is a `Post` with a video file instead of an image; a database check constraint requires exactly one media file. Likes, comments, saves, mentions, reports, notifications, search, chat sharing, profile grids, and moderation/admin flows treat reels like other posts.
+- Reel uploads accept MP4 or WebM up to 25 MB, with the same signature/extension validation as story videos. An optional caption (max 2200 characters) is supported and `@username` mentions become profile links.
+- The new Reels feed plays the visible reel muted, pauses reels when they scroll off-screen, and exposes native controls for unmute, scrubbing, and fullscreen. Reels links appear in the desktop sidebar, mobile bottom navigation, home composer, and right-rail shortcuts.
+- Reel authors can edit the caption (keeping the uploaded video) or delete the reel; deleting removes the stored video after the transaction commits.
+
 ## Phase 3 features (local inspection)
 
 | Page | URL | Access |

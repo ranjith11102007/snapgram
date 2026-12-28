@@ -9,6 +9,7 @@ from apps.core.image_utils import (
     delete_image_file,
     process_image,
 )
+from apps.core.video_utils import delete_video_file
 
 from apps.notifications.services import notify_comment, notify_like
 from apps.posts.models import Comment
@@ -32,6 +33,11 @@ def process_post_image(uploaded_file):
 def delete_post_image(image_field):
     """Safely remove a stored post image."""
     delete_image_file(image_field)
+
+
+def delete_post_video(video_field):
+    """Safely remove a stored reel video."""
+    delete_video_file(video_field)
 
 
 # --- Like helpers ---

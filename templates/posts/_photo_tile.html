@@ -1,15 +1,30 @@
 <a
   class="photo-tile"
   href="{% url 'posts:detail' pk=post.pk %}"
-  aria-label="View post by {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
+  aria-label="View {% if post.video %}reel{% else %}post{% endif %} by {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
 >
-  <img
-    class="photo-tile-image"
-    src="{{ post.image.url }}"
-    alt="Photo by {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
-    loading="lazy"
-    decoding="async"
-  >
+  {% if post.video %}
+    <video
+      class="photo-tile-image photo-tile-video"
+      src="{{ post.video.url }}#t=0.1"
+      muted
+      playsinline
+      preload="metadata"
+      aria-hidden="true"
+      tabindex="-1"
+    ></video>
+    <span class="photo-tile-video-badge" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+    </span>
+  {% else %}
+    <img
+      class="photo-tile-image"
+      src="{{ post.image.url }}"
+      alt="Photo by {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
+      loading="lazy"
+      decoding="async"
+    >
+  {% endif %}
   <span class="photo-tile-overlay" aria-hidden="true">
     <span class="tile-stat">
       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>

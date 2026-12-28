@@ -35,10 +35,17 @@ class PostAdmin(admin.ModelAdmin):
             )
         )
 
-    @admin.display(description="Photo")
+    @admin.display(description="Media")
     def photo_preview(self, obj):
+        if obj.video:
+            return format_html(
+                '<video src="{}" muted playsinline preload="metadata" '
+                'style="width:56px;height:56px;object-fit:cover;border-radius:6px;'
+                'background:#000;" aria-label="Reel preview"></video>',
+                obj.video.url,
+            )
         if not obj.image:
-            return "No photo"
+            return "No media"
         return format_html(
             '<img src="{}" alt="" '
             'style="width:56px;height:56px;object-fit:cover;border-radius:6px;">',

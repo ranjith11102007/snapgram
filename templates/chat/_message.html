@@ -4,14 +4,19 @@
 >
   {% if message.post %}
     <a class="chat-shared-post" href="{{ message.post.get_absolute_url }}">
-      <span class="chat-shared-post-image-wrap">
-        {% if message.post.image %}
+      <span class="chat-shared-post-image-wrap{% if message.post.video %} chat-shared-post-image-wrap--video{% endif %}">
+        {% if message.post.video %}
+          <video class="chat-shared-post-image" src="{{ message.post.video.url }}#t=0.1" muted playsinline preload="metadata" aria-label="Shared reel by {{ message.post.author.username }}"></video>
+          <span class="chat-shared-post-play" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+          </span>
+        {% elif message.post.image %}
           <img class="chat-shared-post-image" src="{{ message.post.image.url }}" alt="Shared photo by {{ message.post.author.username }}" loading="lazy">
         {% endif %}
       </span>
       <span class="chat-shared-post-copy">
         <strong>@{{ message.post.author.username }}</strong>
-        <span class="chat-shared-post-caption">{% if message.post.caption %}{{ message.post.caption|truncatechars:90 }}{% else %}View shared photo{% endif %}</span>
+        <span class="chat-shared-post-caption">{% if message.post.caption %}{{ message.post.caption|truncatechars:90 }}{% elif message.post.video %}View shared reel{% else %}View shared photo{% endif %}</span>
         <span class="chat-shared-post-cta">Open post</span>
       </span>
     </a>

@@ -3,7 +3,7 @@
 
 {% block body_class %}page-post{% endblock %}
 
-{% block title %}Post by @{{ post.author.username }} · SNAPGRAM{% endblock %}
+{% block title %}{% if post.video %}Reel{% else %}Post{% endif %} by @{{ post.author.username }} · SNAPGRAM{% endblock %}
 
 {% block content %}
   <p class="back-link">
@@ -42,8 +42,8 @@
 
       {% if is_post_owner %}
         <div class="post-actions post-actions--inline">
-          <a class="btn btn--secondary btn--sm" href="{% url 'posts:edit' pk=post.pk %}">Edit post</a>
-          <a class="btn btn--danger btn--sm" href="{% url 'posts:delete' pk=post.pk %}">Delete post</a>
+          <a class="btn btn--secondary btn--sm" href="{% url 'posts:edit' pk=post.pk %}">{% if post.video %}Edit reel{% else %}Edit post{% endif %}</a>
+          <a class="btn btn--danger btn--sm" href="{% url 'posts:delete' pk=post.pk %}">{% if post.video %}Delete reel{% else %}Delete post{% endif %}</a>
         </div>
       {% endif %}
     </div>

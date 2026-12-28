@@ -41,8 +41,8 @@
           <button type="button" class="post-menu-item" role="menuitem" data-share-post-url="{% url 'chat:share' %}?post={{ post.pk }}">Send in message</button>
         {% endif %}
         {% if user.is_authenticated and user == post.author %}
-          <a class="post-menu-item" role="menuitem" href="{% url 'posts:edit' pk=post.pk %}">Edit post</a>
-          <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'posts:delete' pk=post.pk %}">Delete post</a>
+          <a class="post-menu-item" role="menuitem" href="{% url 'posts:edit' pk=post.pk %}">{% if post.video %}Edit reel{% else %}Edit post{% endif %}</a>
+          <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'posts:delete' pk=post.pk %}">{% if post.video %}Delete reel{% else %}Delete post{% endif %}</a>
         {% elif user.is_authenticated %}
           <form method="post" action="{% url 'chat:start' %}" class="post-menu-form">
             {% csrf_token %}
@@ -50,21 +50,37 @@
             <input type="hidden" name="panel" value="1">
             <button type="submit" class="post-menu-item" role="menuitem">Message @{{ post.author.username }}</button>
           </form>
-          <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'core:report_post' pk=post.pk %}">Report post</a>
+          <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'core:report_post' pk=post.pk %}">{% if post.video %}Report reel{% else %}Report post{% endif %}</a>
         {% endif %}
       </div>
     </details>
   </header>
 
-  <a class="post-image-link" href="{% url 'posts:detail' pk=post.pk %}" data-post-id="{{ post.pk }}">
-    <img
-      class="post-image"
-      src="{{ post.image.url }}"
-      alt="{% if post.caption %}Photo posted by {{ post.author.username }}: {{ post.caption|truncatechars:100 }}{% else %}Photo posted by {{ post.author.username }}{% endif %}"
-      loading="lazy"
-      decoding="async"
-    >
-  </a>
+  {% if post.video %}
+    <div class="post-video-wrap">
+      <video
+        class="post-video"
+        controls
+        muted
+        playsinline
+        preload="metadata"
+        aria-label="Reel posted by @{{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
+      >
+        <source src="{{ post.video.url }}" type="{{ post.video_type }}">
+        Your browser cannot play this reel. <a href="{{ post.video.url }}">Open the video file</a>.
+      </video>
+    </div>
+  {% else %}
+    <a class="post-image-link" href="{% url 'posts:detail' pk=post.pk %}" data-post-id="{{ post.pk }}">
+      <img
+        class="post-image"
+        src="{{ post.image.url }}"
+        alt="{% if post.caption %}Photo posted by {{ post.author.username }}: {{ post.caption|truncatechars:100 }}{% else %}Photo posted by {{ post.author.username }}{% endif %}"
+        loading="lazy"
+        decoding="async"
+      >
+    </a>
+  {% endif %}
 
   <div class="post-body">
     <footer class="post-footer">

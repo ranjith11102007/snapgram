@@ -43,8 +43,25 @@
       anchor.href = post.url || "#";
 
       var imageWrap = document.createElement("span");
-      imageWrap.className = "chat-shared-post-image-wrap";
-      if (post.image_url) {
+      imageWrap.className =
+        "chat-shared-post-image-wrap" +
+        (post.video_url ? " chat-shared-post-image-wrap--video" : "");
+      if (post.video_url) {
+        var video = document.createElement("video");
+        video.className = "chat-shared-post-image";
+        video.src = post.video_url + "#t=0.1";
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = "metadata";
+        video.setAttribute("aria-label", "Shared reel by " + (post.author || "SNAPGRAM user"));
+        imageWrap.appendChild(video);
+        var play = document.createElement("span");
+        play.className = "chat-shared-post-play";
+        play.setAttribute("aria-hidden", "true");
+        play.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>';
+        imageWrap.appendChild(play);
+      } else if (post.image_url) {
         var image = document.createElement("img");
         image.className = "chat-shared-post-image";
         image.src = post.image_url;
@@ -59,7 +76,8 @@
       author.textContent = "@" + (post.author || "user");
       var caption = document.createElement("span");
       caption.className = "chat-shared-post-caption";
-      caption.textContent = post.caption || "View shared photo";
+      caption.textContent =
+        post.caption || (post.is_reel ? "View shared reel" : "View shared photo");
       var cta = document.createElement("span");
       cta.className = "chat-shared-post-cta";
       cta.textContent = "Open post";

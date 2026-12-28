@@ -144,6 +144,8 @@ def post_share_payload(post):
         "author": post.author.username,
         "caption": post.caption,
         "image_url": post.image.url if post.image else "",
+        "video_url": post.video.url if post.video else "",
+        "is_reel": post.is_reel,
         "url": post.get_absolute_url(),
     }
 

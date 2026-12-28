@@ -35,8 +35,15 @@
   {% if recent_posts %}
     <div class="profile-hover-thumbs" aria-label="Recent posts by {{ card_user.username }}">
       {% for post in recent_posts %}
-        <a href="{{ post.get_absolute_url }}" aria-label="Post by {{ card_user.username }}">
-          <img src="{{ post.image.url }}" alt="" loading="lazy">
+        <a class="{% if post.video %}profile-hover-thumb--video{% endif %}" href="{{ post.get_absolute_url }}" aria-label="{% if post.video %}Reel{% else %}Post{% endif %} by {{ card_user.username }}">
+          {% if post.video %}
+            <video src="{{ post.video.url }}#t=0.1" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>
+            <span class="profile-hover-thumb-play" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+            </span>
+          {% else %}
+            <img src="{{ post.image.url }}" alt="" loading="lazy">
+          {% endif %}
         </a>
       {% endfor %}
     </div>

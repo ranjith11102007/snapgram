@@ -11575,3 +11575,238 @@ html.is-navigating .page-loading-bar-fill {
   width: 26px;
   height: 26px;
 }
+
+
+/* --------------------------------------------------------------------------
+   Reels (short video posts)
+   -------------------------------------------------------------------------- */
+
+body.page-reels .app-content-grid {
+  max-width: 660px;
+}
+
+.reels-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.reels-intro {
+  padding: 2px 2px 0;
+}
+
+.reels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.reel-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.reel-card .post-header {
+  padding-bottom: 10px;
+}
+
+.reel-stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(255, 90, 95, 0.16), transparent 55%),
+    radial-gradient(120% 80% at 50% 100%, rgba(255, 179, 71, 0.12), transparent 55%),
+    #0a0a0d;
+}
+
+.reel-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  max-height: min(74vh, 760px);
+  background: #000000;
+  object-fit: contain;
+}
+
+.reel-body {
+  padding-top: 12px;
+}
+
+.reel-body .post-footer {
+  margin-bottom: 6px;
+}
+
+/* Inline video posts in the home feed, detail page, and composer previews. */
+.post-video-wrap {
+  background: #07070a;
+}
+
+.post-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  max-height: 78vh;
+  background: #000000;
+  object-fit: contain;
+}
+
+.post-preview--video {
+  width: 100%;
+  max-width: 320px;
+  max-height: 460px;
+  aspect-ratio: 9 / 16;
+  background: #000000;
+  object-fit: contain;
+}
+
+/* Reel tiles in profile, Discover, and saved grids. */
+.photo-tile-video {
+  display: block;
+  background: #0b0b0d;
+  pointer-events: none;
+}
+
+.photo-tile-video-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+
+.photo-tile-video-badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Profile hover card thumbs. */
+.profile-hover-thumbs a.profile-hover-thumb--video {
+  position: relative;
+  background: #0b0b0d;
+}
+
+.profile-hover-thumb--video video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-hover-thumb-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.24);
+  color: #ffffff;
+  pointer-events: none;
+}
+
+.profile-hover-thumb-play svg {
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+}
+
+/* Shared post previews in chat and the share sheet. */
+.chat-shared-post-image-wrap--video {
+  position: relative;
+  background: #111111;
+}
+
+.chat-shared-post-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.28);
+  color: #ffffff;
+  pointer-events: none;
+}
+
+.chat-shared-post-play svg {
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
+}
+
+.share-post-preview video {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: #000000;
+  object-fit: cover;
+}
+
+/* Notification thumbs for reels. */
+.notification-thumb--video {
+  position: relative;
+}
+
+.notification-thumb-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.68;
+}
+
+.notification-thumb--video svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* Report form target thumbnail for reels. */
+.report-target-thumb--video {
+  position: relative;
+  background: #111111;
+  color: #ffffff;
+}
+
+.report-target-thumb--video video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.65;
+}
+
+.report-target-thumb--video svg {
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+}
+
+@media (max-width: 640px) {
+  .reel-video {
+    max-height: 68vh;
+  }
+
+  .post-video {
+    max-height: 70vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-tile-video,
+  .reel-card {
+    transition: none;
+  }
+}

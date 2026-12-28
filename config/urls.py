@@ -14,6 +14,7 @@ def admin_urlpatterns():
 
 urlpatterns = [
     *admin_urlpatterns(),
+    path("reels/", include("apps.posts.reel_urls")),
     path("posts/", include("apps.posts.urls")),
     path("u/", include("apps.social.urls")),
     path("notifications/", include("apps.notifications.urls")),

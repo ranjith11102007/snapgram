@@ -25,7 +25,7 @@ REPORTS = (
     (
         "posts",
         "Posts",
-        "Photo posts with like and comment totals.",
+        "Photo and reel posts with like and comment totals.",
         "snapgram-posts.csv",
     ),
     (

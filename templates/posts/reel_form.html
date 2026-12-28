@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block body_class %}page-form page-reel-form{% endblock %}
+
+{% block title %}{% if is_edit %}Edit reel{% else %}New reel{% endif %} &middot; SNAPGRAM{% endblock %}
+
+{% block content %}
+  <section class="form-card card">
+    <p class="eyebrow">{% if is_edit %}Refine your reel{% else %}Short video{% endif %}</p>
+    <h1>{% if is_edit %}Edit reel{% else %}Create a reel{% endif %}</h1>
+    <p class="muted">{% if is_edit %}Update your reel caption. Your video stays the same.{% else %}Upload an MP4 or WebM video up to 25 MB. Reels can be liked, commented on, and shared like any post.{% endif %}</p>
+
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <ul class="error-list" role="alert">
+          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+
+      {% for field in form %}
+        <div class="form-row{% if field.name == 'video' %} form-row--upload{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
+          {% for error in field.errors %}
+            <p class="field-error" role="alert">{{ error }}</p>
+          {% endfor %}
+        </div>
+      {% endfor %}
+
+      {% if is_edit and post.video %}
+        <div class="form-row">
+          <span class="muted">Current reel</span>
+          <video class="post-preview post-preview--video" controls muted playsinline preload="metadata" aria-label="Current reel for this post">
+            <source src="{{ post.video.url }}" type="{{ post.video_type }}">
+            Your browser cannot play this reel.
+          </video>
+        </div>
+      {% endif %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn">{% if is_edit %}Save changes{% else %}Publish reel{% endif %}</button>
+        <a class="btn btn--secondary" href="{% if is_edit %}{% url 'posts:detail' pk=post.pk %}{% else %}{% url 'reels:feed' %}{% endif %}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

@@ -13,11 +13,16 @@
 
     <div class="report-target card">
       {% if report_kind == 'post' and target_post %}
-        <a class="report-target-thumb" href="{% url 'posts:detail' pk=target_post.pk %}">
-          <img src="{{ target_post.image.url }}" alt="Photo posted by {{ target_post.author.username }}" width="72" height="72">
+        <a class="report-target-thumb{% if target_post.video %} report-target-thumb--video{% endif %}" href="{% url 'posts:detail' pk=target_post.pk %}">
+          {% if target_post.video %}
+            <video src="{{ target_post.video.url }}#t=0.1" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+          {% else %}
+            <img src="{{ target_post.image.url }}" alt="Photo posted by {{ target_post.author.username }}" width="72" height="72">
+          {% endif %}
         </a>
         <div class="report-target-info">
-          <p class="eyebrow">Reported post</p>
+          <p class="eyebrow">{% if target_post.video %}Reported reel{% else %}Reported post{% endif %}</p>
           <a class="post-author-name" href="{% url 'accounts:profile_detail' username=target_post.author.username %}">
             {{ target_post.author.profile.public_name|default:target_post.author.username }}
           </a>

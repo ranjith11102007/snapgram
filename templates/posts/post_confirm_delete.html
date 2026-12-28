@@ -13,15 +13,22 @@
       </svg>
     </div>
     <p class="eyebrow">Irreversible</p>
-    <h1>Delete this post?</h1>
-    <p class="muted">This permanently removes the photo and caption. This action cannot be undone.</p>
+    <h1>Delete this {% if post.video %}reel{% else %}post{% endif %}?</h1>
+    <p class="muted">This permanently removes the {% if post.video %}reel{% else %}photo{% endif %} and caption. This action cannot be undone.</p>
 
-    <img class="post-preview" src="{{ post.image.url }}" alt="Photo in the post being deleted">
+    {% if post.video %}
+      <video class="post-preview post-preview--video" controls muted playsinline preload="metadata" aria-label="Reel in the post being deleted">
+        <source src="{{ post.video.url }}" type="{{ post.video_type }}">
+        Your browser cannot play this reel.
+      </video>
+    {% else %}
+      <img class="post-preview" src="{{ post.image.url }}" alt="Photo in the post being deleted">
+    {% endif %}
     {% if post.caption %}<p class="post-caption">{{ post.caption|linebreaksbr }}</p>{% endif %}
 
     <form method="post" class="form-actions">
       {% csrf_token %}
-      <button type="submit" class="btn btn--danger">Yes, delete post</button>
+      <button type="submit" class="btn btn--danger">Yes, delete {% if post.video %}reel{% else %}post{% endif %}</button>
       <a class="btn btn--secondary" href="{% url 'posts:detail' pk=post.pk %}">Cancel</a>
     </form>
   </section>

@@ -11,10 +11,15 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .forms import PostEditForm, PostForm
+from apps.core.pagination import paginate
+
+from .forms import PostEditForm, PostForm, ReelEditForm, ReelForm
 from .models import Comment, Post
 from .services import (
+    attach_like_state,
+    attach_saved_state,
     delete_post_image,
+    delete_post_video,
     like_post,
     unlike_post,
     is_liked,
@@ -33,6 +38,50 @@ def _get_owned_post(user, pk):
     if post.author_id != user.pk:
         raise PermissionDenied("You can only modify your own posts.")
     return post
+
+
+REELS_PER_PAGE = 6
+
+
+def reels_feed(request):
+    """Public newest-first feed of every reel uploaded to SNAPGRAM."""
+    reels = (
+        Post.objects.exclude(video="")
+        .select_related("author__profile")
+        .annotate(
+            like_count=Count("likes", distinct=True),
+            comment_count=Count("comments", distinct=True),
+        )
+        .order_by("-created_at", "-pk")
+    )
+    page_obj = paginate(request, reels, per_page=REELS_PER_PAGE)
+    reel_list = attach_like_state(list(page_obj.object_list), request.user)
+    reel_list = attach_saved_state(reel_list, request.user)
+    return render(
+        request,
+        "posts/reels.html",
+        {"page_obj": page_obj, "reels": reel_list},
+    )
+
+
+@login_required
+def reel_create(request):
+    if request.method == "POST":
+        form = ReelForm(request.POST, request.FILES)
+        if form.is_valid():
+            post = form.save(commit=False)
+            post.author = request.user
+            post.save()
+            messages.success(request, "Your reel has been published.")
+            return redirect(post.get_absolute_url())
+    else:
+        form = ReelForm()
+
+    return render(
+        request,
+        "posts/reel_form.html",
+        {"form": form, "is_edit": False},
+    )
 
 
 @login_required
@@ -209,6 +258,21 @@ def comment_delete(request, pk, comment_id):
 @login_required
 def post_edit(request, pk):
     post = _get_owned_post(request.user, pk)
+    if post.is_reel:
+        if request.method == "POST":
+            form = ReelEditForm(request.POST, instance=post)
+            if form.is_valid():
+                updated_post = form.save()
+                messages.success(request, "Your reel has been updated.")
+                return redirect(updated_post.get_absolute_url())
+        else:
+            form = ReelEditForm(instance=post)
+        return render(
+            request,
+            "posts/reel_form.html",
+            {"form": form, "post": post, "is_edit": True},
+        )
+
     old_image = post.image if post.image else None
     old_image_name = old_image.name if old_image else None
 
@@ -236,10 +300,16 @@ def post_delete(request, pk):
 
     if request.method == "POST":
         image = post.image if post.image else None
+        video = post.video if post.video else None
+        was_reel = post.is_reel
         author_username = post.author.username
         post.delete()
         transaction.on_commit(lambda: delete_post_image(image))
-        messages.success(request, "Your post has been deleted.")
+        transaction.on_commit(lambda: delete_post_video(video))
+        messages.success(
+            request,
+            "Your reel has been deleted." if was_reel else "Your post has been deleted.",
+        )
         return redirect(
             reverse("accounts:profile_detail", kwargs={"username": author_username})
         )

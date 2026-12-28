@@ -126,7 +126,7 @@ def report_post(request, pk):
             "report_kind": "post",
             "target_post": post,
             "target_user": post.author,
-            "report_title": "Report post",
+            "report_title": "Report reel" if post.is_reel else "Report post",
             "cancel_url": reverse("posts:detail", args=[post.pk]),
         },
     )

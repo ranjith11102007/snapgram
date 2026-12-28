@@ -8,12 +8,14 @@
   </div>
 
   <div class="share-post-preview">
-    {% if post.image %}
+    {% if post.video %}
+      <video class="share-post-preview-video" src="{{ post.video.url }}" muted playsinline preload="metadata" aria-label="Reel by {{ post.author.username }}"></video>
+    {% elif post.image %}
       <img src="{{ post.image.url }}" alt="Photo by {{ post.author.username }}" loading="lazy">
     {% endif %}
     <div>
       <strong>@{{ post.author.username }}</strong>
-      <p class="muted">{% if post.caption %}{{ post.caption|truncatechars:90 }}{% else %}Shared photo{% endif %}</p>
+      <p class="muted">{% if post.caption %}{{ post.caption|truncatechars:90 }}{% elif post.video %}Shared reel{% else %}Shared photo{% endif %}</p>
     </div>
   </div>
 

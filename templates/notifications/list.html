@@ -60,13 +60,13 @@
                 {% if item.notification_type == 'follow' %}
                   started following you.
                 {% elif item.notification_type == 'like' %}
-                  liked your post.
+                  liked your {% if item.post.video %}reel{% else %}post{% endif %}.
                 {% elif item.notification_type == 'story_like' %}
                   liked your story.
                 {% elif item.notification_type == 'story_mention' %}
                   mentioned you in a story.
                 {% else %}
-                  commented on your post.
+                  commented on your {% if item.post.video %}reel{% else %}post{% endif %}.
                 {% endif %}
                 <time class="notification-time muted" datetime="{{ item.created_at|date:'c' }}">
                   {{ item.created_at|date:"M j, g:i a" }}
@@ -77,17 +77,22 @@
                       {% csrf_token %}
                       <input type="hidden" name="next" value="{{ item.target_url }}">
                       <button type="submit" class="link-button notification-mark-read">
-                        {% if item.notification_type == 'follow' %}View profile{% elif item.notification_type == 'story_like' or item.notification_type == 'story_mention' %}View story{% else %}View post{% endif %}
+                        {% if item.notification_type == 'follow' %}View profile{% elif item.notification_type == 'story_like' or item.notification_type == 'story_mention' %}View story{% elif item.post.video %}View reel{% else %}View post{% endif %}
                       </button>
                     </form>
                   {% else %}
                     <a class="notification-link" href="{{ item.target_url }}">
-                      {% if item.notification_type == 'follow' %}View profile{% elif item.notification_type == 'story_like' or item.notification_type == 'story_mention' %}View story{% else %}View post{% endif %}
+                      {% if item.notification_type == 'follow' %}View profile{% elif item.notification_type == 'story_like' or item.notification_type == 'story_mention' %}View story{% elif item.post.video %}View reel{% else %}View post{% endif %}
                     </a>
                   {% endif %}
                 </div>
               </div>
-              {% if item.post and item.post.image %}
+              {% if item.post and item.post.video %}
+                <a class="notification-thumb notification-thumb--video" href="{{ item.target_url }}" aria-label="Open related reel">
+                  <video class="notification-thumb-video" src="{{ item.post.video.url }}#t=0.1" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+                </a>
+              {% elif item.post and item.post.image %}
                 <a class="notification-thumb" href="{{ item.target_url }}" aria-label="Open related post">
                   <img src="{{ item.post.image.url }}" alt="Photo from the related post" loading="lazy">
                 </a>

@@ -91,7 +91,7 @@ def profile_card(request, username):
     )
     recent_posts = list(
         Post.objects.filter(author=card_user)
-        .only("pk", "image", "created_at")
+        .only("pk", "image", "video", "created_at")
         .order_by("-created_at", "-pk")[:6]
     )
     is_owner = (
