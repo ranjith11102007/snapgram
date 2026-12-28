@@ -11,16 +11,33 @@ from django.views.decorators.http import require_POST
 from apps.core.image_utils import ImageValidationError
 from apps.core.video_utils import VideoValidationError
 from apps.stories.forms import StoryCreateForm, StoryReplyForm
-from apps.stories.models import Story, StoryReaction, StoryReply
+from apps.stories.models import Story, StoryLike, StoryReaction, StoryReply
 from apps.stories.services import (
     create_story,
     delete_story,
+    like_story,
     prune_expired_stories,
     react_to_story,
     record_view,
     reply_to_story,
     story_authors_for,
+    unlike_story,
 )
+
+
+def _remaining_label(expires_at, now=None):
+    """Human-friendly countdown used for the live story expiry timer."""
+    now = now or timezone.now()
+    seconds = int((expires_at - now).total_seconds())
+    if seconds <= 0:
+        return "Ended"
+    hours, remainder = divmod(seconds, 3600)
+    minutes = remainder // 60
+    if hours:
+        return f"Ends in {hours}h {minutes}m"
+    if minutes:
+        return f"Ends in {minutes}m"
+    return "Ends in under 1m"
 
 
 def _active_story(pk):
@@ -72,7 +89,7 @@ def story_list(request):
 def story_create(request):
     """Upload 1-3 photos and/or videos to a new 24-hour story."""
     if request.method == "POST":
-        form = StoryCreateForm(request.POST, request.FILES)
+        form = StoryCreateForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             try:
                 story = create_story(
@@ -80,6 +97,7 @@ def story_create(request):
                     form.cleaned_data["images"],
                     caption=form.cleaned_data["caption"],
                     edits=form.cleaned_data.get("edits") or None,
+                    mentions=form.cleaned_data.get("mentions") or None,
                 )
             except (ImageValidationError, VideoValidationError, ValueError) as exc:
                 form.add_error("images", str(exc))
@@ -87,7 +105,7 @@ def story_create(request):
                 messages.success(request, "Your story is live for 24 hours.")
                 return redirect("stories:view", pk=story.pk)
     else:
-        form = StoryCreateForm()
+        form = StoryCreateForm(user=request.user)
 
     return render(request, "stories/create.html", {"form": form})
 
@@ -116,6 +134,15 @@ def story_view(request, pk):
         "my_reaction": my_reaction,
         "reply_form": StoryReplyForm(),
         "allowed_emojis": StoryReaction.ALLOWED_EMOJIS,
+        "like_count": story.likes.count(),
+        "user_liked": (
+            False
+            if is_owner
+            else StoryLike.objects.filter(story=story, user=request.user).exists()
+        ),
+        "comment_count": story.replies.count(),
+        "mentions": list(story.mentions.select_related("user__profile")),
+        "remaining_label": _remaining_label(story.expires_at),
     }
     if request.GET.get("format") == "json":
         return JsonResponse(
@@ -153,18 +180,63 @@ def story_react(request, pk):
 
 @login_required
 @require_POST
+def story_like(request, pk):
+    """POST: like or unlike an active story (JSON for AJAX, redirect otherwise)."""
+    story = _active_story(pk)
+    action = request.POST.get("action")
+    liked_before = StoryLike.objects.filter(story=story, user=request.user).exists()
+    try:
+        if action == "like" or (action not in {"unlike", "like"} and not liked_before):
+            like_story(story, request.user)
+            liked = True
+        else:
+            unlike_story(story, request.user)
+            liked = False
+    except ValueError as exc:
+        if _wants_json(request):
+            return JsonResponse({"detail": str(exc)}, status=400)
+        messages.error(request, str(exc))
+        return redirect("stories:view", pk=pk)
+
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "ok": True,
+                "story_id": story.pk,
+                "liked": liked,
+                "like_count": story.likes.count(),
+                "action": "unlike" if liked else "like",
+            }
+        )
+    return redirect("stories:view", pk=pk)
+
+
+@login_required
+@require_POST
 def story_reply(request, pk):
     """POST: send a private reply to an active story."""
     story = _active_story(pk)
     form = StoryReplyForm(request.POST)
     if form.is_valid():
         try:
-            reply_to_story(story, request.user, form.cleaned_data["text"])
+            reply = reply_to_story(story, request.user, form.cleaned_data["text"])
         except ValueError as exc:
             form.add_error("text", str(exc))
         else:
+            if _wants_json(request):
+                return JsonResponse(
+                    {
+                        "ok": True,
+                        "comment_count": story.replies.count(),
+                        "reply": {"text": reply.text, "actor": request.user.username},
+                    }
+                )
             messages.success(request, "Reply sent to @" + story.author.username + ".")
             return redirect("stories:view", pk=pk)
+    if _wants_json(request):
+        errors = form.errors.get("text") or form.errors.get("__all__")
+        detail = errors[0] if errors else "Please enter a valid reply."
+        return JsonResponse({"detail": detail}, status=400)
     messages.error(request, "Please enter a valid reply.")
     return redirect("stories:view", pk=pk)
 

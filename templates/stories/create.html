@@ -51,6 +51,15 @@
         {% endfor %}
       </div>
 
+      <div class="form-row">
+        <label for="{{ form.mentions.id_for_label }}">{{ form.mentions.label }}</label>
+        {{ form.mentions }}
+        {% if form.mentions.help_text %}<small class="help-text">{{ form.mentions.help_text }}</small>{% endif %}
+        {% for error in form.mentions.errors %}
+          <p class="field-error" role="alert">{{ error }}</p>
+        {% endfor %}
+      </div>
+
       <div class="form-actions">
         <button type="submit" class="btn" data-story-submit>Share story</button>
         <a class="btn btn--secondary" href="{% url 'stories:list' %}">Cancel</a>

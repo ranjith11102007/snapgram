@@ -16,6 +16,20 @@ class SnapgramAdminSite(AdminSite):
     index_template = "admin/index.html"
     reports_template = "admin/reports.html"
 
+    def each_context(self, request):
+        context = super().each_context(request)
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated and user.is_staff:
+            from .models import ContentReport
+
+            context["open_abuse_report_count"] = ContentReport.objects.filter(
+                status__in=[
+                    ContentReport.Status.OPEN,
+                    ContentReport.Status.REVIEWING,
+                ]
+            ).count()
+        return context
+
     def get_urls(self):
         urls = [
             path(

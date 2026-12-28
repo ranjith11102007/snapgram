@@ -53,6 +53,11 @@
         Read-only SNAPGRAM summaries available to staff users. CSV exports
         never include password hashes or private chat message text.
       </p>
+      <p>
+        <a class="button" href="{% url 'admin:core_contentreport_changelist' %}?status__exact=open">
+          Open abuse report moderation queue{% if open_abuse_report_count %} ({{ open_abuse_report_count }}){% endif %}
+        </a>
+      </p>
     </div>
 
     <div class="reports-grid">

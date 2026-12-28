@@ -17,6 +17,8 @@ class Notification(models.Model):
         FOLLOW = "follow", "Follow"
         LIKE = "like", "Like"
         COMMENT = "comment", "Comment"
+        STORY_LIKE = "story_like", "Story like"
+        STORY_MENTION = "story_mention", "Story mention"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -43,6 +45,13 @@ class Notification(models.Model):
         blank=True,
         related_name="notifications",
     )
+    story = models.ForeignKey(
+        "stories.Story",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
@@ -58,7 +67,8 @@ class Notification(models.Model):
                 fields=["recipient", "actor", "notification_type"],
                 condition=Q(notification_type="follow")
                 & Q(post__isnull=True)
-                & Q(comment__isnull=True),
+                & Q(comment__isnull=True)
+                & Q(story__isnull=True),
                 name="uniq_follow_notification",
             ),
             UniqueConstraint(
@@ -78,6 +88,18 @@ class Notification(models.Model):
                 & Q(post__isnull=False)
                 & Q(comment__isnull=False),
                 name="uniq_comment_notification",
+            ),
+            UniqueConstraint(
+                fields=["recipient", "actor", "notification_type", "story"],
+                condition=Q(notification_type="story_like")
+                & Q(story__isnull=False),
+                name="uniq_story_like_notification",
+            ),
+            UniqueConstraint(
+                fields=["recipient", "actor", "notification_type", "story"],
+                condition=Q(notification_type="story_mention")
+                & Q(story__isnull=False),
+                name="uniq_story_mention_notification",
             ),
         ]
         indexes = [
@@ -100,7 +122,9 @@ class Notification(models.Model):
 
     @property
     def target_url(self):
-        """URL of the relevant profile (follow) or post (like/comment)."""
+        """URL of the relevant profile, post, or story."""
+        if self.story_id is not None:
+            return self.story.get_absolute_url()
         if self.notification_type == self.Type.FOLLOW or self.post_id is None:
             return self.actor.get_absolute_url()
         return self.post.get_absolute_url()

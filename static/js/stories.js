@@ -488,6 +488,13 @@
   // AJAX emoji reactions keep the viewer open.
   var csrfInput = root.querySelector("[name=csrfmiddlewaretoken]");
   var csrfToken = csrfInput ? csrfInput.value : "";
+
+  function notify(message) {
+    if (window.SnapgramToast) {
+      window.SnapgramToast(message);
+    }
+  }
+
   root.querySelectorAll(".story-react-form").forEach(function (form) {
     form.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -516,9 +523,223 @@
         })
         .catch(function (error) {
           console.error("Error:", error);
+          notify("Couldn't send reaction. Please try again.");
         });
     });
   });
+
+  // Story Like action: update immediately, then sync with the server.
+  var likeButton = root.querySelector("[data-story-like]");
+  var likeLabel = root.querySelector("[data-story-like-label]");
+  var likeCountEl = root.querySelector("[data-story-like-count]");
+  var likeChain = Promise.resolve();
+  var likeSequence = 0;
+
+  function setStoryLikeUI(liked, count) {
+    if (!likeButton) {
+      return;
+    }
+    likeButton.setAttribute("data-action", liked ? "unlike" : "like");
+    likeButton.setAttribute("aria-pressed", liked ? "true" : "false");
+    likeButton.setAttribute("aria-label", (liked ? "Unlike" : "Like") + " this story");
+    likeButton.classList.toggle("is-active", Boolean(liked));
+    if (likeLabel) {
+      likeLabel.textContent = liked ? "Liked" : "Like";
+    }
+    if (typeof count === "number" && !isNaN(count) && likeCountEl) {
+      likeCountEl.textContent = String(count);
+    }
+  }
+
+  if (likeButton) {
+    likeButton.addEventListener("click", function () {
+      var wasLiked = likeButton.getAttribute("data-action") === "unlike";
+      var action = wasLiked ? "unlike" : "like";
+      var previousCount = likeCountEl ? parseInt(likeCountEl.textContent, 10) || 0 : 0;
+      var nextCount = Math.max(0, previousCount + (action === "like" ? 1 : -1));
+      setStoryLikeUI(action === "like", nextCount);
+
+      likeSequence += 1;
+      var sequence = likeSequence;
+      var body = new URLSearchParams();
+      body.set("action", action);
+
+      likeChain = likeChain
+        .catch(function () {})
+        .then(function () {
+          return fetch(likeButton.getAttribute("data-url"), {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "X-CSRFToken": csrfToken,
+              "X-Requested-With": "XMLHttpRequest",
+              "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+            },
+            body: body.toString(),
+          });
+        })
+        .then(function (response) {
+          if (!response.ok) {
+            throw new Error("Like request failed");
+          }
+          return response.json();
+        })
+        .then(function (data) {
+          if (sequence !== likeSequence) {
+            return;
+          }
+          setStoryLikeUI(Boolean(data.liked), Number(data.like_count));
+        })
+        .catch(function () {
+          if (sequence !== likeSequence) {
+            return;
+          }
+          setStoryLikeUI(wasLiked, previousCount);
+          notify("Couldn't update like. Please try again.");
+        });
+    });
+  }
+
+  // Comment bubble focuses the reply box; sending updates the visible count.
+  var commentToggle = root.querySelector("[data-story-comment-toggle]");
+  var replyForm = root.querySelector("[data-story-reply-form]");
+  var commentCountEl = root.querySelector("[data-story-comment-count]");
+  var replyInput = document.getElementById("story-reply-text");
+
+  function updateCommentCount(count) {
+    if (!commentCountEl || typeof count !== "number" || isNaN(count)) {
+      return;
+    }
+    commentCountEl.textContent = String(count);
+    if (commentToggle) {
+      commentToggle.setAttribute(
+        "aria-label",
+        "Comment on this story (" + count + " comment" + (count === 1 ? "" : "s") + ")"
+      );
+    }
+  }
+
+  if (commentToggle && replyForm) {
+    commentToggle.addEventListener("click", function () {
+      replyForm.classList.add("is-highlighted");
+      if (replyInput) {
+        replyInput.focus();
+        if (typeof replyInput.scrollIntoView === "function") {
+          replyInput.scrollIntoView({
+            block: "nearest",
+            behavior: reduceMotion ? "auto" : "smooth",
+          });
+        }
+      }
+      window.setTimeout(function () {
+        replyForm.classList.remove("is-highlighted");
+      }, 1400);
+    });
+  }
+
+  if (replyForm) {
+    replyForm.addEventListener("submit", function (event) {
+      if (typeof window.fetch !== "function") {
+        return;
+      }
+      event.preventDefault();
+      var input = replyForm.querySelector('input[name="text"]');
+      if (!input || !input.value.trim()) {
+        notify("Write a reply before sending.");
+        return;
+      }
+      var submitButton = replyForm.querySelector('button[type="submit"]');
+      if (submitButton) {
+        submitButton.disabled = true;
+      }
+      fetch(replyForm.getAttribute("action"), {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "X-CSRFToken": csrfToken,
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: new FormData(replyForm),
+      })
+        .then(function (response) {
+          return response.json().then(function (data) {
+            if (!response.ok) {
+              throw new Error(data.detail || "Could not send reply.");
+            }
+            return data;
+          });
+        })
+        .then(function (data) {
+          updateCommentCount(Number(data.comment_count));
+          replyForm.reset();
+          notify("Reply sent.");
+        })
+        .catch(function (error) {
+          notify(error.message || "Could not send reply. Please try again.");
+        })
+        .finally(function () {
+          if (submitButton) {
+            submitButton.disabled = false;
+          }
+        });
+    });
+  }
+
+  // Live expiry countdown; close the viewer when the 24-hour story ends.
+  var countdownEl = root.querySelector("[data-story-countdown]");
+  var expiresAt = root.getAttribute("data-expires-at");
+  var expiresTime = expiresAt ? Date.parse(expiresAt) : NaN;
+  var closing = false;
+
+  function formatRemaining(milliseconds) {
+    if (milliseconds <= 0) {
+      return "Ended";
+    }
+    var totalSeconds = Math.floor(milliseconds / 1000);
+    var hours = Math.floor(totalSeconds / 3600);
+    var minutes = Math.floor((totalSeconds % 3600) / 60);
+    if (hours > 0) {
+      return "Ends in " + hours + "h " + minutes + "m";
+    }
+    if (minutes > 0) {
+      return "Ends in " + minutes + "m";
+    }
+    return "Ends in under 1m";
+  }
+
+  function updateCountdown() {
+    if (!countdownEl || isNaN(expiresTime) || closing) {
+      return;
+    }
+    var remaining = expiresTime - Date.now();
+    if (remaining <= 0) {
+      closing = true;
+      countdownEl.textContent = "Ended";
+      if (photoFrame !== null) {
+        window.cancelAnimationFrame(photoFrame);
+        photoFrame = null;
+      }
+      if (currentVideo) {
+        currentVideo.pause();
+      }
+      notify("This story has ended.");
+      if (window.SnapgramLoader && typeof window.SnapgramLoader.start === "function") {
+        window.SnapgramLoader.start();
+      }
+      window.setTimeout(function () {
+        window.location.href = closeUrl;
+      }, 700);
+      return;
+    }
+    countdownEl.textContent = formatRemaining(remaining);
+  }
+
+  if (countdownEl && !isNaN(expiresTime)) {
+    updateCountdown();
+    if (!closing) {
+      window.setInterval(updateCountdown, 1000);
+    }
+  }
 
   render(0);
 })();

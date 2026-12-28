@@ -162,3 +162,44 @@ class StoryReply(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class StoryLike(models.Model):
+    """A like given by a viewer to an active story."""
+
+    story = models.ForeignKey(Story, on_delete=models.CASCADE, related_name="likes")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="story_likes"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            UniqueConstraint(fields=["story", "user"], name="uniq_story_like"),
+        ]
+        indexes = [
+            models.Index(fields=["story"], name="story_like_story_idx"),
+        ]
+
+    def __str__(self):
+        return f"Like by {self.user.username} on story {self.story_id}"
+
+
+class StoryMention(models.Model):
+    """A user mentioned when a story was created."""
+
+    story = models.ForeignKey(Story, on_delete=models.CASCADE, related_name="mentions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="story_mentions"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [
+            UniqueConstraint(fields=["story", "user"], name="uniq_story_mention"),
+        ]
+
+    def __str__(self):
+        return f"@{self.user.username} mentioned in story {self.story_id}"

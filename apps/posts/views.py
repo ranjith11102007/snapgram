@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Count, Prefetch
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -54,12 +55,23 @@ def post_detail(request, pk):
     """All posts are public in v1."""
     post = get_object_or_404(
         Post.objects.select_related("author__profile")
-        .prefetch_related("likes", "comments"),
+        .annotate(
+            like_count=Count("likes", distinct=True),
+            comment_count=Count("comments", distinct=True),
+        )
+        .prefetch_related(
+            Prefetch(
+                "comments",
+                queryset=Comment.objects.select_related("author__profile").order_by(
+                    "-created_at", "-pk"
+                ),
+            )
+        ),
         pk=pk,
     )
     is_post_owner = request.user.is_authenticated and request.user.pk == post.author_id
     user_liked = is_liked(request.user, post) if request.user.is_authenticated else False
-    like_count = post.likes.count()
+    like_count = post.like_count
     # The shared card partial reads these from the post object so feed, profile,
     # and detail views all render identical like state.
     post.user_liked = user_liked
@@ -76,7 +88,7 @@ def post_detail(request, pk):
             "is_post_owner": is_post_owner,
             "user_liked": user_liked,
             "like_count": like_count,
-            "comment_count": post.comments.count(),
+            "comment_count": post.comment_count,
         },
     )
 

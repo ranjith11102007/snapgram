@@ -16,6 +16,7 @@ from apps.stories.services import (
     MAX_STORY_IMAGES,
     MIN_STORY_CLIP_MS,
     normalize_story_edits,
+    resolve_mention_users,
 )
 
 
@@ -34,6 +35,10 @@ class MultipleFileField(forms.FileField):
 
 
 class StoryCreateForm(forms.Form):
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
     images = MultipleFileField(
         label="Photos & videos",
         widget=MultipleFileInput(
@@ -58,10 +63,38 @@ class StoryCreateForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"placeholder": "Add a caption to your story"}),
     )
+    mentions = forms.CharField(
+        label="Mention people (optional)",
+        max_length=300,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "@alice @bob",
+                "autocomplete": "off",
+                "data-mentions-input": "",
+            }
+        ),
+        help_text=(
+            "Tag people who should see this story. Separate usernames with "
+            "spaces or commas; each person gets a notification."
+        ),
+    )
     edits = forms.CharField(
         required=False,
         widget=forms.HiddenInput(attrs={"data-story-edits": ""}),
     )
+
+    def clean_mentions(self):
+        raw = (self.cleaned_data.get("mentions") or "").strip()
+        if not raw:
+            return []
+        if self.user is None:
+            return raw
+        try:
+            resolved = resolve_mention_users(raw, self.user)
+        except ValueError as exc:
+            raise forms.ValidationError(str(exc)) from exc
+        return [user.username for user in resolved]
 
     def clean_images(self):
         files = self.cleaned_data.get("images") or []

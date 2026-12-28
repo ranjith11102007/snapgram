@@ -12,10 +12,8 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from apps.accounts.models import Profile
 from apps.core.pagination import paginate
 from apps.posts.models import Post, SavedPost
-from apps.posts.services import attach_like_state, attach_saved_state
 from apps.social.models import Follow
 from apps.social.services import (
     follow_user,
@@ -25,6 +23,7 @@ from apps.social.services import (
     following_count,
     followers_query,
     follows_query,
+    profile_with_stats,
 )
 User = get_user_model()
 
@@ -184,10 +183,7 @@ def user_search(request):
         context.update(
             {
                 "page_obj": page_obj,
-                "photo_posts": attach_saved_state(
-                    attach_like_state(page_obj.object_list, request.user),
-                    request.user,
-                ),
+                "photo_posts": list(page_obj.object_list),
                 "results": [],
                 "extra_query": urlencode({"tab": "photos"}),
             }
@@ -215,15 +211,15 @@ def user_search(request):
 def profile_detail(request, username):
     """Public profile detail with follower/following counts and toggle button."""
 
-    user = get_object_or_404(
-        User.objects.prefetch_related("following_relations", "follower_relations"),
-        username=username,
-    )
-    profile, _ = Profile.objects.get_or_create(user=user)
+    (
+        user,
+        profile,
+        following,
+        followers_count,
+        following_count_val,
+        post_count,
+    ) = profile_with_stats(username, request.user)
     is_owner = user.pk == request.user.pk if request.user.is_authenticated else False
-    following = is_following(request.user, user) if request.user.is_authenticated else False
-    following_count_val = following_count(user)
-    followers_count_val = follower_count(user)
 
     active_tab = (
         "saved"
@@ -250,7 +246,6 @@ def profile_detail(request, username):
             )
             .order_by("-created_at", "-pk")
         )
-    post_count = Post.objects.filter(author=user).count()
     saved_count = (
         SavedPost.objects.filter(user=user).count() if is_owner else 0
     )
@@ -263,10 +258,7 @@ def profile_detail(request, username):
             "profile_user": user,
             "profile": profile,
             "page_obj": page_obj,
-            "posts": attach_saved_state(
-                attach_like_state(page_obj.object_list, request.user),
-                request.user,
-            ),
+            "posts": list(page_obj.object_list),
             "is_owner": is_owner,
             "active_tab": active_tab,
             "extra_query": "tab=saved" if active_tab == "saved" else "",
@@ -274,6 +266,6 @@ def profile_detail(request, username):
             "saved_count": saved_count,
             "following": following,
             "following_count": following_count_val,
-            "followers_count": followers_count_val,
+            "followers_count": followers_count,
         },
     )

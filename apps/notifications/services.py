@@ -6,7 +6,9 @@ from django.utils import timezone
 from .models import Notification
 
 
-def create_notification(*, recipient, actor, notification_type, post=None, comment=None):
+def create_notification(
+    *, recipient, actor, notification_type, post=None, comment=None, story=None
+):
     """Create a notification if the same action has not already been recorded.
 
     Never notifies users about their own actions. Returns (notification, created)
@@ -18,37 +20,43 @@ def create_notification(*, recipient, actor, notification_type, post=None, comme
     if notification_type == Notification.Type.FOLLOW:
         post = None
         comment = None
+        story = None
     elif notification_type == Notification.Type.LIKE:
         if post is None:
             raise ValueError("Like notifications require a post.")
         comment = None
+        story = None
     elif notification_type == Notification.Type.COMMENT:
         if post is None or comment is None:
             raise ValueError("Comment notifications require a post and comment.")
+        story = None
+    elif notification_type == Notification.Type.STORY_LIKE:
+        if story is None:
+            raise ValueError("Story like notifications require a story.")
+        post = None
+        comment = None
+    elif notification_type == Notification.Type.STORY_MENTION:
+        if story is None:
+            raise ValueError("Story mention notifications require a story.")
+        post = None
+        comment = None
     else:
         raise ValueError(f"Unsupported notification type: {notification_type}")
 
+    lookup = {
+        "recipient": recipient,
+        "actor": actor,
+        "notification_type": notification_type,
+        "post": post,
+        "comment": comment,
+        "story": story,
+    }
     try:
         with transaction.atomic():
-            return Notification.objects.get_or_create(
-                recipient=recipient,
-                actor=actor,
-                notification_type=notification_type,
-                post=post,
-                comment=comment,
-            )
+            return Notification.objects.get_or_create(**lookup)
     except IntegrityError:
         # Concurrent creation won the race; return the existing notification.
-        return (
-            Notification.objects.filter(
-                recipient=recipient,
-                actor=actor,
-                notification_type=notification_type,
-                post=post,
-                comment=comment,
-            ).first(),
-            False,
-        )
+        return Notification.objects.filter(**lookup).first(), False
 
 
 def notify_follow(actor, target):
@@ -82,6 +90,30 @@ def notify_comment(actor, post, comment):
         notification_type=Notification.Type.COMMENT,
         post=post,
         comment=comment,
+    )
+
+
+def notify_story_like(actor, story):
+    """Notify the story author that *actor* liked their story."""
+    if actor.pk == story.author_id:
+        return None, False
+    return create_notification(
+        recipient=story.author,
+        actor=actor,
+        notification_type=Notification.Type.STORY_LIKE,
+        story=story,
+    )
+
+
+def notify_story_mention(actor, story, recipient):
+    """Notify a mentioned user about a story they appear in."""
+    if recipient.pk == actor.pk:
+        return None, False
+    return create_notification(
+        recipient=recipient,
+        actor=actor,
+        notification_type=Notification.Type.STORY_MENTION,
+        story=story,
     )
 
 

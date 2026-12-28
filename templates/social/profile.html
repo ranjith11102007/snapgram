@@ -57,6 +57,7 @@
                 <input type="hidden" name="panel" value="1">
                 <button type="submit" class="btn btn--secondary btn--sm">Message</button>
               </form>
+              <a class="btn btn--secondary btn--sm profile-report-link" href="{% url 'core:report_user' username=profile_user.username %}">Report</a>
               <span class="muted follow-count">{{ followers_count }} followers</span>
             </div>
           {% else %}

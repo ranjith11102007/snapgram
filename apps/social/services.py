@@ -1,6 +1,7 @@
 """Follow/unfollow helpers with database constraints and idempotent toggle."""
 
 from django.db import transaction
+from django.db.models import Count, Exists, OuterRef
 from django.contrib.auth import get_user_model
 
 from apps.notifications.services import notify_follow
@@ -58,6 +59,44 @@ def follower_count(user):
 def following_count(user):
     """Return the number of users a user follows."""
     return Follow.objects.filter(follower=user).count()
+
+
+def profile_with_stats(username, viewer=None):
+    """Load a profile user and viewer-relative state in one query.
+
+    Returns ``(user, profile, following, followers_count, following_count,
+    post_count)``. Saving and follower/following/post totals are computed as
+    annotations so profile pages avoid extra count and prefetch queries.
+    """
+    from django.shortcuts import get_object_or_404
+
+    from apps.accounts.models import Profile
+
+    queryset = User.objects.select_related("profile").annotate(
+        stat_followers=Count("follower_relations", distinct=True),
+        stat_following=Count("following_relations", distinct=True),
+        stat_posts=Count("posts", distinct=True),
+    )
+    if viewer is not None and getattr(viewer, "is_authenticated", False):
+        queryset = queryset.annotate(
+            viewer_is_following=Exists(
+                Follow.objects.filter(follower=viewer, following=OuterRef("pk"))
+            )
+        )
+    user = get_object_or_404(queryset, username=username)
+    try:
+        profile = user.profile
+    except Profile.DoesNotExist:
+        profile, _ = Profile.objects.get_or_create(user=user)
+    following = bool(getattr(user, "viewer_is_following", False))
+    return (
+        user,
+        profile,
+        following,
+        user.stat_followers,
+        user.stat_following,
+        user.stat_posts,
+    )
 
 
 def follows_query(user):

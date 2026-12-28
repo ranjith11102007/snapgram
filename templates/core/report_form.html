@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load snapgram_tags %}
+
+{% block body_class %}page-form page-report{% endblock %}
+
+{% block title %}{{ report_title }} &middot; SNAPGRAM{% endblock %}
+
+{% block content %}
+  <section class="form-card report-form-card">
+    <p class="eyebrow">Community safety</p>
+    <h1>{{ report_title }}</h1>
+    <p class="muted">Tell our moderation team what is wrong. Reports are private and reviewed by SNAPGRAM staff.</p>
+
+    <div class="report-target card">
+      {% if report_kind == 'post' and target_post %}
+        <a class="report-target-thumb" href="{% url 'posts:detail' pk=target_post.pk %}">
+          <img src="{{ target_post.image.url }}" alt="Photo posted by {{ target_post.author.username }}" width="72" height="72">
+        </a>
+        <div class="report-target-info">
+          <p class="eyebrow">Reported post</p>
+          <a class="post-author-name" href="{% url 'accounts:profile_detail' username=target_post.author.username %}">
+            {{ target_post.author.profile.public_name|default:target_post.author.username }}
+          </a>
+          <span class="muted post-handle">@{{ target_post.author.username }}</span>
+          {% if target_post.caption %}
+            <p class="report-target-caption">{{ target_post.caption|mentionize|truncatechars:180 }}</p>
+          {% endif %}
+        </div>
+      {% elif target_user %}
+        <span class="report-target-thumb report-target-thumb--avatar">
+          {% if target_user.profile.avatar %}
+            <img src="{{ target_user.profile.avatar.url }}" alt="Profile photo of {{ target_user.username }}" width="72" height="72">
+          {% else %}
+            <span class="avatar avatar--lg avatar--placeholder" aria-hidden="true">{{ target_user.profile.initials }}</span>
+          {% endif %}
+        </span>
+        <div class="report-target-info">
+          <p class="eyebrow">Reported account</p>
+          <a class="post-author-name" href="{% url 'accounts:profile_detail' username=target_user.username %}">
+            {{ target_user.profile.public_name|default:target_user.username }}
+          </a>
+          <span class="muted post-handle">@{{ target_user.username }}</span>
+        </div>
+      {% endif %}
+    </div>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <ul class="error-list" role="alert">
+          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+
+      <div class="form-row">
+        <label for="{{ form.reason.id_for_label }}">Why are you reporting this?</label>
+        {{ form.reason }}
+        {% for error in form.reason.errors %}
+          <p class="field-error" role="alert">{{ error }}</p>
+        {% endfor %}
+      </div>
+
+      <div class="form-row">
+        <label for="{{ form.details.id_for_label }}">Details (optional)</label>
+        {{ form.details }}
+        {% for error in form.details.errors %}
+          <p class="field-error" role="alert">{{ error }}</p>
+        {% endfor %}
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn">Submit report</button>
+        <a class="btn btn--secondary" href="{{ cancel_url }}">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

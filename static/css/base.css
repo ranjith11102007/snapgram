@@ -11250,3 +11250,328 @@ body.page-landing .app-center {
     transform: none !important;
   }
 }
+
+/* --------------------------------------------------------------------------
+   SNAPGRAM upgrades: navigation loader, story actions, feed polish, reports
+   -------------------------------------------------------------------------- */
+
+.page-loading-bar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 10000;
+  height: 3px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.page-loading-bar-fill {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  box-shadow: 0 0 12px rgba(255, 90, 95, 0.45);
+  transform: translateX(-110%);
+}
+
+html.is-navigating .page-loading-bar {
+  opacity: 1;
+}
+
+html.is-navigating .page-loading-bar-fill {
+  animation: pageLoadingSweep 1.05s ease-in-out infinite;
+}
+
+@keyframes pageLoadingSweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(290%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.is-navigating .page-loading-bar-fill {
+    width: 100%;
+    animation: none;
+    transform: none;
+    opacity: 0.75;
+  }
+}
+
+/* Story viewer additions */
+.story-countdown {
+  color: rgba(255, 255, 255, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
+.story-mentions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: min(100%, 480px);
+  padding: 2px 14px 8px;
+  z-index: 5;
+}
+
+.story-mentions-label {
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.story-mentions-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.story-mention-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 0.15s ease;
+}
+
+.story-mention-chip:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.avatar--xs {
+  width: 22px;
+  height: 22px;
+  font-size: 0.58rem;
+}
+
+.story-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: min(100%, 480px);
+  padding: 10px 12px 2px;
+  z-index: 5;
+}
+
+.story-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+
+.story-action-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.story-action-btn svg {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.story-action-btn.is-active {
+  border-color: rgba(255, 90, 95, 0.48);
+  background: rgba(255, 90, 95, 0.18);
+  color: #ff8a8f;
+}
+
+.story-like-icon--filled {
+  display: none;
+}
+
+.story-action-btn.is-active .story-like-icon--outline {
+  display: none;
+}
+
+.story-action-btn.is-active .story-like-icon--filled {
+  display: block;
+  color: #ff5a5f;
+}
+
+.story-action-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-reply-form.is-highlighted input {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.2);
+}
+
+.story-slide-caption .mention-link {
+  color: #ffffff;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.story-viewer:fullscreen .story-actions,
+.story-viewer:-webkit-full-screen .story-actions,
+.story-viewer:fullscreen .story-mentions,
+.story-viewer:-webkit-full-screen .story-mentions {
+  display: none;
+}
+
+/* Feed post action bar polish */
+.post-actions-row {
+  gap: 2px;
+}
+
+.post-actions-row .comment-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: auto;
+  min-width: 38px;
+  padding: 0 8px;
+  border-radius: 999px;
+}
+
+.post-action-count {
+  color: var(--text-2);
+  font-size: 0.76rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-actions-row .comment-button:hover .post-action-count {
+  color: var(--text);
+}
+
+.post-actions-spacer {
+  flex: 1 1 auto;
+}
+
+.post-actions-row .post-permalink {
+  margin-left: 0;
+  white-space: nowrap;
+}
+
+.post-caption .mention-link,
+.comment-text .mention-link,
+.report-target-caption .mention-link {
+  color: var(--accent-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.post-caption .mention-link:hover,
+.comment-text .mention-link:hover,
+.report-target-caption .mention-link:hover {
+  text-decoration: underline;
+}
+
+/* Abuse report form */
+.report-form-card {
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.report-target {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 16px 0 20px;
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.report-target-thumb {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--surface-3);
+}
+
+.report-target-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.report-target-thumb--avatar .avatar {
+  width: 72px;
+  height: 72px;
+  font-size: 1.4rem;
+}
+
+.report-target-info {
+  min-width: 0;
+}
+
+.report-target-caption {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.report-form-card select,
+.report-form-card textarea {
+  width: 100%;
+}
+
+.profile-report-link {
+  color: var(--text-2);
+}
+
+.notification-thumb--video {
+  display: grid;
+  place-items: center;
+  background: #111111;
+  color: #ffffff;
+}
+
+.notification-thumb--video svg {
+  width: 26px;
+  height: 26px;
+}

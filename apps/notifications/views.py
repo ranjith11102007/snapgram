@@ -22,7 +22,8 @@ def notification_list(request):
     """Authenticated user's notifications, newest first and paginated."""
     notifications = (
         Notification.objects.filter(recipient=request.user)
-        .select_related("actor__profile", "post", "comment")
+        .select_related("actor__profile", "post", "comment", "story")
+        .prefetch_related("story__items")
         .order_by("-created_at", "-pk")
     )
     page_obj = Paginator(notifications, NOTIFICATIONS_PER_PAGE).get_page(

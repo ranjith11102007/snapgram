@@ -13,6 +13,33 @@
 
 {% block content %}
 <div id="content-main">
+  <div class="module" id="moderation-module">
+    <table>
+      <caption>
+        <a href="{% url 'admin:core_contentreport_changelist' %}" class="section">Moderation queue</a>
+      </caption>
+      <thead class="visually-hidden">
+        <tr>
+          <th scope="col">Queue</th>
+          <th scope="col">Open</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="model-contentreport">
+          <th scope="row">
+            <a href="{% url 'admin:core_contentreport_changelist' %}">User abuse reports</a>
+          </th>
+          <td>
+            {% if open_abuse_report_count %}
+              <a href="{% url 'admin:core_contentreport_changelist' %}?status__exact=open" class="changelink">{{ open_abuse_report_count }} open report{{ open_abuse_report_count|pluralize }} need review</a>
+            {% else %}
+              <a href="{% url 'admin:core_contentreport_changelist' %}" class="changelink">No open reports</a>
+            {% endif %}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
   <div class="module" id="reports-module">
     <table>
       <caption>

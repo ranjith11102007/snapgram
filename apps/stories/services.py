@@ -1,8 +1,13 @@
 """Story creation, active-story queries, views, reactions, replies, and pruning."""
 
+import re
+
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
+
+from apps.notifications.services import notify_story_like, notify_story_mention
 
 from apps.core.image_utils import (
     ImageValidationError,
@@ -19,6 +24,8 @@ from apps.stories.models import (
     STORY_LIFETIME,
     Story,
     StoryItem,
+    StoryLike,
+    StoryMention,
     StoryReaction,
     StoryReply,
     StoryView,
@@ -27,6 +34,65 @@ from apps.stories.models import (
 MAX_STORY_IMAGES = 3
 MAX_STORY_SIDE = 1080
 MIN_STORY_CLIP_MS = 1000
+MAX_STORY_MENTIONS = 10
+MENTION_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.+-]+$")
+
+
+def resolve_mention_users(raw_mentions, author):
+    """Resolve @usernames typed for a story into existing active users.
+
+    Accepts a raw string separated by spaces/commas or a list of usernames.
+    Unknown usernames raise ValueError so the create form can show an error.
+    The author is silently ignored if they mention themselves.
+    """
+    if not raw_mentions:
+        return []
+    if isinstance(raw_mentions, str):
+        tokens = re.split(r"[\s,]+", raw_mentions)
+    else:
+        tokens = [str(token) for token in raw_mentions]
+    usernames = []
+    seen = set()
+    for token in tokens:
+        cleaned = token.strip().lstrip("@").strip()
+        if not cleaned:
+            continue
+        if not MENTION_USERNAME_RE.match(cleaned):
+            raise ValueError(f"@{cleaned} is not a valid SNAPGRAM username.")
+        key = cleaned.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        usernames.append(cleaned)
+    if len(usernames) > MAX_STORY_MENTIONS:
+        raise ValueError(
+            f"Mention at most {MAX_STORY_MENTIONS} people in one story."
+        )
+    if not usernames:
+        return []
+    User = get_user_model()
+    username_query = Q()
+    for name in usernames:
+        username_query |= Q(username__iexact=name)
+    found = {
+        user.username.lower(): user
+        for user in User.objects.filter(
+            username_query, is_active=True
+        ).only("id", "username")
+    }
+    unknown = [name for name in usernames if name.lower() not in found]
+    if unknown:
+        labels = ", ".join("@" + name for name in unknown)
+        raise ValueError(f"No SNAPGRAM account found for {labels}.")
+    resolved = []
+    seen_ids = set()
+    for name in usernames:
+        user = found[name.lower()]
+        if user.pk == author.pk or user.pk in seen_ids:
+            continue
+        seen_ids.add(user.pk)
+        resolved.append(user)
+    return resolved
 
 
 def active_story_queryset():
@@ -141,11 +207,12 @@ def normalize_story_edits(raw_edits, item_count):
     return normalized
 
 
-def create_story(author, uploads, caption="", edits=None):
+def create_story(author, uploads, caption="", edits=None, mentions=None):
     """Validate and store a new 24-hour photo/video story; returns the Story.
 
     Raises ImageValidationError or VideoValidationError (both ValueError) on
-    invalid input, or plain ValueError for invalid edits or item counts.
+    invalid input, or plain ValueError for invalid edits, item counts, or
+    mentioned usernames.
     """
     uploads = [upload for upload in uploads if upload]
     if not uploads:
@@ -156,6 +223,7 @@ def create_story(author, uploads, caption="", edits=None):
         raise ValueError(
             f"A story can contain at most {MAX_STORY_IMAGES} photos or videos."
         )
+    mentioned_users = resolve_mention_users(mentions, author)
 
     normalized_edits = normalize_story_edits(edits, len(uploads))
     prepared = []
@@ -195,6 +263,9 @@ def create_story(author, uploads, caption="", edits=None):
                     f"story-{index}{entry['suffix']}", entry["upload"], save=False
                 )
             item.save()
+        for mentioned in mentioned_users:
+            StoryMention.objects.get_or_create(story=story, user=mentioned)
+            notify_story_mention(author, story, mentioned)
     return story
 
 
@@ -220,6 +291,27 @@ def record_view(story, viewer):
         return False
     _, created = StoryView.objects.get_or_create(story=story, viewer=viewer)
     return created
+
+
+def like_story(story, user):
+    """Like an active story; returns (StoryLike, created).
+
+    Story owners cannot like their own story.
+    """
+    if not story.is_active:
+        raise ValueError("This story has expired.")
+    if story.author_id == user.pk:
+        raise ValueError("You cannot like your own story.")
+    like, created = StoryLike.objects.get_or_create(story=story, user=user)
+    if created:
+        notify_story_like(user, story)
+    return like, created
+
+
+def unlike_story(story, user):
+    """Remove a like from a story; returns the number of deleted rows."""
+    deleted, _ = StoryLike.objects.filter(story=story, user=user).delete()
+    return deleted
 
 
 def react_to_story(story, actor, emoji):

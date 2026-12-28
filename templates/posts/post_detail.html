@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load snapgram_tags %}
 
 {% block body_class %}page-post{% endblock %}
 
@@ -66,7 +67,7 @@
                   {{ comment.author.profile.public_name }} <span class="comment-handle">@{{ comment.author.username }}</span>
                 </a>
               </div>
-              <div class="comment-text">{{ comment.text|linebreaksbr }}</div>
+              <div class="comment-text">{{ comment.text|mentionize }}</div>
               <div class="comment-meta">
                 {{ comment.created_at|date:"M j, Y" }}
                 {% if comment.author_id == user.pk %}
@@ -84,9 +85,9 @@
             </li>
           {% endif %}
         {% endfor %}
-        {% if post.comments.count > 10 %}
+        {% if post.comment_count > 10 %}
           <li class="comment-more">
-            ... and {{ post.comments.count | add:"-10" }} more comments
+            ... and {{ post.comment_count|add:"-10" }} more comments
           </li>
         {% endif %}
       </ul>

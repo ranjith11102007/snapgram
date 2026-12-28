@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from apps.chat.models import Conversation, Message
 from apps.core.admin_reports import REPORT_EXPORTS, _safe_cell
+from apps.core.models import ContentReport
 from apps.notifications.models import Notification
 from apps.posts.models import Comment, Post, PostLike
 from apps.social.models import Follow
@@ -88,6 +89,13 @@ class AdminTestCase(TestCase):
             sender=self.alice,
             text="Private message body",
         )
+        self.content_report = ContentReport.objects.create(
+            reporter=self.bob,
+            reported_user=self.alice,
+            post=self.post,
+            reason=ContentReport.Reason.SPAM,
+            details="Looks like spam",
+        )
 
 
 class AdminRegistrationTests(AdminTestCase):
@@ -108,6 +116,7 @@ class AdminRegistrationTests(AdminTestCase):
             StoryReply,
             Conversation,
             Message,
+            ContentReport,
         }
         self.assertTrue(expected.issubset(set(admin.site._registry)))
 
@@ -144,6 +153,10 @@ class AdminRegistrationTests(AdminTestCase):
             reverse("admin:stories_storyreply_change", args=[self.story_reply.pk]),
             reverse("admin:chat_conversation_change", args=[self.conversation.pk]),
             reverse("admin:chat_message_change", args=[self.message.pk]),
+            reverse(
+                "admin:core_contentreport_change",
+                args=[self.content_report.pk],
+            ),
         ]
         for url in urls:
             with self.subTest(url=url):

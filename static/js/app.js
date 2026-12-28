@@ -217,6 +217,111 @@
 
   window.SnapgramToast = showToast;
 
+  // Global page-navigation loading indicator.
+  var loaderResetTimer = null;
+  var pageLoadingStatus = document.querySelector("[data-page-loading-status]");
+
+  function startPageLoader() {
+    if (loaderResetTimer) {
+      window.clearTimeout(loaderResetTimer);
+    }
+    root.classList.add("is-navigating");
+    if (pageLoadingStatus) {
+      pageLoadingStatus.textContent = "Loading page...";
+    }
+    loaderResetTimer = window.setTimeout(stopPageLoader, 12000);
+  }
+
+  function stopPageLoader() {
+    if (loaderResetTimer) {
+      window.clearTimeout(loaderResetTimer);
+      loaderResetTimer = null;
+    }
+    root.classList.remove("is-navigating");
+    if (pageLoadingStatus) {
+      pageLoadingStatus.textContent = "";
+    }
+  }
+
+  window.SnapgramLoader = { start: startPageLoader, stop: stopPageLoader };
+
+  document.addEventListener(
+    "click",
+    function (event) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      var link = event.target && event.target.closest ? event.target.closest("a[href]") : null;
+      if (!link || link.hasAttribute("download") || link.hasAttribute("data-no-loader")) {
+        return;
+      }
+      var target = link.getAttribute("target");
+      if (target && target !== "_self") {
+        return;
+      }
+      var href = link.getAttribute("href");
+      if (!href || href.charAt(0) === "#" || /^(javascript:|mailto:|tel:)/i.test(href)) {
+        return;
+      }
+      var destination;
+      try {
+        destination = new URL(link.href, window.location.href);
+      } catch (error) {
+        return;
+      }
+      if (destination.origin !== window.location.origin) {
+        return;
+      }
+      if (
+        destination.pathname === window.location.pathname &&
+        destination.search === window.location.search &&
+        destination.hash
+      ) {
+        return;
+      }
+      if (destination.href === window.location.href) {
+        return;
+      }
+      startPageLoader();
+    },
+    false
+  );
+
+  document.addEventListener(
+    "submit",
+    function (event) {
+      if (event.defaultPrevented) {
+        return;
+      }
+      var form = event.target;
+      if (!form || !form.tagName || form.tagName.toLowerCase() !== "form") {
+        return;
+      }
+      if (form.hasAttribute("data-no-loader")) {
+        return;
+      }
+      var target = form.getAttribute("target");
+      if (target && target !== "_self") {
+        return;
+      }
+      var method = (form.getAttribute("method") || "get").toLowerCase();
+      if (method === "dialog") {
+        return;
+      }
+      startPageLoader();
+    },
+    false
+  );
+
+  window.addEventListener("pageshow", stopPageLoader);
+
   document.querySelectorAll("[data-share-url]").forEach(function (button) {
     button.addEventListener("click", function () {
       if (button.hasAttribute("data-share-post-url")) {
@@ -446,6 +551,7 @@
       singleTapTimer = window.setTimeout(function () {
         singleTapTimer = null;
         lastTapTime = 0;
+        startPageLoader();
         window.location.href = destination;
       }, DOUBLE_TAP_WINDOW);
     });

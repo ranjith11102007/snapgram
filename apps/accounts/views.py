@@ -22,8 +22,7 @@ from django.urls import reverse_lazy
 
 from apps.core.pagination import paginate
 from apps.posts.models import Post, SavedPost
-from apps.posts.services import attach_like_state, attach_saved_state
-from apps.social.services import follower_count, following_count, is_following
+from apps.social.services import profile_with_stats
 
 from .forms import ProfileEditForm, RegistrationForm, SnapgramAuthenticationForm
 from .models import Profile, User
@@ -102,8 +101,14 @@ def own_profile(request):
 
 def profile_detail(request, username):
     """All profiles are public in v1."""
-    user = get_object_or_404(User.objects.select_related("profile"), username=username)
-    profile, _ = Profile.objects.get_or_create(user=user)
+    (
+        user,
+        profile,
+        following,
+        followers_count,
+        following_count,
+        post_count,
+    ) = profile_with_stats(username, request.user)
     is_owner = request.user.is_authenticated and request.user.pk == user.pk
     active_tab = (
         "saved"
@@ -130,14 +135,11 @@ def profile_detail(request, username):
             )
             .order_by("-created_at", "-pk")
         )
-    post_count = Post.objects.filter(author=user).count()
     saved_count = (
         SavedPost.objects.filter(user=user).count() if is_owner else 0
     )
     page_obj = paginate(request, user_posts)
-    posts = attach_saved_state(
-        attach_like_state(page_obj.object_list, request.user), request.user
-    )
+    posts = list(page_obj.object_list)
     return render(
         request,
         "accounts/profile.html",
@@ -151,9 +153,9 @@ def profile_detail(request, username):
             "extra_query": "tab=saved" if active_tab == "saved" else "",
             "post_count": post_count,
             "saved_count": saved_count,
-            "following": is_following(request.user, user),
-            "followers_count": follower_count(user),
-            "following_count": following_count(user),
+            "following": following,
+            "following_count": following_count,
+            "followers_count": followers_count,
         },
     )
 
@@ -171,9 +173,7 @@ def saved_posts(request):
         .order_by("-saves__created_at", "-pk")
     )
     page_obj = paginate(request, saved_posts_qs)
-    posts = attach_saved_state(
-        attach_like_state(page_obj.object_list, request.user), request.user
-    )
+    posts = list(page_obj.object_list)
     return render(
         request,
         "posts/saved.html",
