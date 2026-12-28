@@ -4,14 +4,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from apps.core.pagination import paginate
+from apps.social.services import is_following
 
 from .forms import PostEditForm, PostForm, ReelEditForm, ReelForm
 from .models import Comment, Post
@@ -40,28 +40,81 @@ def _get_owned_post(user, pk):
     return post
 
 
-REELS_PER_PAGE = 6
+REEL_ORDERING = ("-created_at", "-pk")
 
 
-def reels_feed(request):
-    """Public newest-first feed of every reel uploaded to SNAPGRAM."""
-    reels = (
+def _reel_queryset():
+    """Reels with the counts the viewer needs, annotated in one query."""
+    return (
         Post.objects.exclude(video="")
         .select_related("author__profile")
         .annotate(
             like_count=Count("likes", distinct=True),
             comment_count=Count("comments", distinct=True),
         )
-        .order_by("-created_at", "-pk")
     )
-    page_obj = paginate(request, reels, per_page=REELS_PER_PAGE)
-    reel_list = attach_like_state(list(page_obj.object_list), request.user)
-    reel_list = attach_saved_state(reel_list, request.user)
+
+
+def _reel_neighbors(reel):
+    """Return (newer, older) adjacent reels in newest-first order."""
+    ordered = Post.objects.exclude(video="")
+    newer = (
+        ordered.filter(
+            Q(created_at__gt=reel.created_at)
+            | Q(created_at=reel.created_at, pk__gt=reel.pk)
+        )
+        .order_by("created_at", "pk")
+        .first()
+    )
+    older = (
+        ordered.filter(
+            Q(created_at__lt=reel.created_at)
+            | Q(created_at=reel.created_at, pk__lt=reel.pk)
+        )
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    return newer, older
+
+
+def _render_reel_viewer(request, reel):
+    """Render one reel in the immersive viewer with navigation state."""
+    reel = attach_like_state([reel], request.user)[0]
+    reel = attach_saved_state([reel], request.user)[0]
+    newer_reel, older_reel = _reel_neighbors(reel)
+    is_reel_owner = (
+        request.user.is_authenticated and request.user.pk == reel.author_id
+    )
+    following_author = (
+        is_following(request.user, reel.author)
+        if request.user.is_authenticated and not is_reel_owner
+        else False
+    )
     return render(
         request,
         "posts/reels.html",
-        {"page_obj": page_obj, "reels": reel_list},
+        {
+            "reel": reel,
+            "newer_reel": newer_reel,
+            "older_reel": older_reel,
+            "is_reel_owner": is_reel_owner,
+            "following_author": following_author,
+        },
     )
+
+
+def reels_feed(request):
+    """Public viewer for the newest reel uploaded to SNAPGRAM."""
+    reel = _reel_queryset().order_by(*REEL_ORDERING).first()
+    if reel is None:
+        return render(request, "posts/reels.html", {"reel": None})
+    return _render_reel_viewer(request, reel)
+
+
+def reel_detail(request, pk):
+    """Public viewer for a specific reel; photo posts are not reels."""
+    reel = get_object_or_404(_reel_queryset(), pk=pk)
+    return _render_reel_viewer(request, reel)
 
 
 @login_required

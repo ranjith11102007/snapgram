@@ -6,30 +6,24 @@
 {% block title %}Reels &middot; SNAPGRAM{% endblock %}
 
 {% block content %}
-  <div class="reels-layout">
-    <div class="feed-intro reels-intro">
+  <div class="reels-page">
+    <header class="reels-topbar">
       <div>
         <p class="eyebrow">Short video</p>
         <h1>Reels</h1>
-        <p class="muted">Watch the newest reels from the SNAPGRAM community.</p>
       </div>
       {% if user.is_authenticated %}
-        <a class="btn feed-intro-cta" href="{% url 'reels:create' %}">
+        <a class="btn btn--sm" href="{% url 'reels:create' %}">
           <svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           New reel
         </a>
       {% else %}
-        <a class="btn feed-intro-cta" href="{% url 'accounts:login' %}?next={% url 'reels:create' %}">Log in to post</a>
+        <a class="btn btn--sm" href="{% url 'accounts:login' %}?next={% url 'reels:create' %}">Log in to post</a>
       {% endif %}
-    </div>
+    </header>
 
-    {% if reels %}
-      <div class="reels-list">
-        {% for post in reels %}
-          {% include "posts/_reel_card.html" %}
-        {% endfor %}
-      </div>
-      {% include "core/_pagination.html" %}
+    {% if reel %}
+      {% include "posts/_reel_card.html" %}
     {% else %}
       <div class="empty-state card">
         <span class="empty-ornament" aria-hidden="true">

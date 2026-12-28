@@ -21,6 +21,7 @@ from apps.chat.services import (
 )
 from apps.core.models import ContentReport
 from apps.notifications.models import Notification
+from apps.social.models import Follow
 from apps.posts.models import Comment, Post, PostLike, SavedPost, post_video_upload_path
 from apps.posts.services import like_post
 
@@ -251,30 +252,92 @@ class ReelUploadTests(ReelTestCase):
 
 
 class ReelFeedTests(ReelTestCase):
-    def test_feed_is_public_and_excludes_photos(self):
+    def test_viewer_is_public_and_excludes_photos(self):
         self.make_photo(caption="Photo only caption")
-        older = self.make_reel(caption="Older reel")
-        newer = self.make_reel(caption="Newer reel")
+        older = self.make_reel(caption="Older caption")
+        newer = self.make_reel(caption="Newer caption")
 
         response = self.client.get(reverse("reels:feed"))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "posts/reels.html")
-        self.assertContains(response, "Newer reel")
-        self.assertContains(response, "Older reel")
+        self.assertContains(response, "Newer caption")
+        self.assertNotContains(response, "Older caption")
         self.assertNotContains(response, "Photo only caption")
-        self.assertEqual([reel.pk for reel in response.context["reels"]], [newer.pk, older.pk])
+        self.assertEqual(response.context["reel"].pk, newer.pk)
+        self.assertIsNone(response.context["newer_reel"])
+        self.assertEqual(response.context["older_reel"].pk, older.pk)
+        self.assertContains(
+            response,
+            f'data-reel-nav="older"',
+        )
+        self.assertContains(
+            response,
+            f'href="{reverse("reels:detail", args=[older.pk])}"',
+        )
 
-    def test_feed_paginates_newest_first(self):
-        reels = [self.make_reel(caption=f"Reel {index}") for index in range(7)]
+    def test_viewer_layout_media_and_controls(self):
+        reel = self.make_reel(caption="Layout reel")
         response = self.client.get(reverse("reels:feed"))
-        self.assertEqual(len(response.context["reels"]), 6)
-        self.assertEqual(response.context["reels"][0].pk, reels[-1].pk)
-        self.assertContains(response, 'href="?page=2"')
+        for needle in (
+            'class="reels-viewer"',
+            'class="reel-info"',
+            'class="reel-player"',
+            'class="reel-rail"',
+            'class="reels-nav"',
+            "data-reel-video",
+            "data-reel-toggle",
+            "data-reel-mute",
+            'class="reel-mute-toggle is-muted"',
+            'class="post-menu-panel reel-menu-panel"',
+            f'data-share-url="{reverse("reels:detail", args=[reel.pk])}"',
+            f'href="{reverse("posts:detail", args=[reel.pk])}"',
+            f'href="{reverse("posts:detail", args=[reel.pk])}#comments"',
+        ):
+            self.assertContains(response, needle)
+        self.assertContains(response, "Go to post")
+        self.assertContains(response, "Copy link")
 
-        page_two = self.client.get(reverse("reels:feed"), {"page": 2})
-        self.assertEqual([reel.pk for reel in page_two.context["reels"]], [reels[0].pk])
-        self.assertContains(page_two, "Reel 0")
-        self.assertNotContains(page_two, "Reel 6")
+    def test_specific_reel_viewer_and_neighbor_navigation(self):
+        oldest = self.make_reel(caption="Reel one")
+        middle = self.make_reel(caption="Reel two")
+        newest = self.make_reel(caption="Reel three")
+
+        newest_response = self.client.get(
+            reverse("reels:detail", args=[newest.pk])
+        )
+        self.assertEqual(newest_response.status_code, 200)
+        self.assertEqual(newest_response.context["reel"].pk, newest.pk)
+        self.assertIsNone(newest_response.context["newer_reel"])
+        self.assertEqual(newest_response.context["older_reel"].pk, middle.pk)
+        self.assertNotContains(newest_response, 'data-reel-nav="newer"')
+        self.assertContains(newest_response, 'data-reel-nav="older"')
+
+        middle_response = self.client.get(
+            reverse("reels:detail", args=[middle.pk])
+        )
+        self.assertEqual(middle_response.context["newer_reel"].pk, newest.pk)
+        self.assertEqual(middle_response.context["older_reel"].pk, oldest.pk)
+        self.assertContains(middle_response, f'href="{reverse("reels:detail", args=[newest.pk])}"')
+        self.assertContains(middle_response, f'href="{reverse("reels:detail", args=[oldest.pk])}"')
+
+        oldest_response = self.client.get(
+            reverse("reels:detail", args=[oldest.pk])
+        )
+        self.assertEqual(oldest_response.context["newer_reel"].pk, middle.pk)
+        self.assertIsNone(oldest_response.context["older_reel"])
+        self.assertContains(oldest_response, 'data-reel-nav="newer"')
+        self.assertNotContains(oldest_response, 'data-reel-nav="older"')
+
+    def test_reel_detail_rejects_photos_and_missing_posts(self):
+        photo = self.make_photo(caption="Not a reel")
+        self.assertEqual(
+            self.client.get(reverse("reels:detail", args=[photo.pk])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(reverse("reels:detail", args=[99999])).status_code,
+            404,
+        )
 
     def test_empty_state_for_anonymous_and_signed_in(self):
         self.make_photo(caption="Not a reel")
@@ -295,14 +358,21 @@ class ReelFeedTests(ReelTestCase):
         self.assertContains(response, 'type="video/mp4"')
         self.assertContains(response, "Log in to post")
         self.assertContains(response, "data-reel-video")
+        self.assertContains(response, "data-reel-toggle")
+        self.assertContains(response, "data-reel-mute")
         self.assertContains(response, "muted")
         self.assertContains(response, "loop")
         self.assertContains(response, "playsinline")
         self.assertContains(response, "controls")
         self.assertContains(response, "js/reels.js")
+        self.assertContains(response, 'class="reel-action reel-action--static"')
+        self.assertContains(response, "Log in to save this reel")
+        self.assertContains(response, "Log in to report")
         self.assertNotContains(response, "like-button")
+        self.assertNotContains(response, "Edit reel")
+        self.assertNotContains(response, "Delete reel")
 
-    def test_feed_card_shows_actions_like_state_mentions_and_menu(self):
+    def test_viewer_shows_actions_like_state_mentions_and_menu(self):
         reel = self.make_reel(caption="Wave to @bob")
         like_post(self.bob, reel)
         SavedPost.objects.create(user=self.bob, post=reel)
@@ -310,21 +380,59 @@ class ReelFeedTests(ReelTestCase):
         response = self.client.get(reverse("reels:feed"))
         self.assertContains(
             response,
-            f'<span class="like-count small-count" data-like-count="{reel.pk}">1</span>',
+            f'<span class="like-count reel-action-count" data-like-count="{reel.pk}">1</span>',
         )
         self.assertContains(response, 'data-action="unlike"')
         self.assertContains(response, "Remove from saved posts")
-        self.assertContains(response, 'class="btn btn--icon save-button small-button is-saved"')
+        self.assertContains(
+            response, 'class="reel-action save-button is-saved"'
+        )
         self.assertContains(response, f'{reverse("posts:detail", args=[reel.pk])}#comments')
         self.assertContains(response, "Report reel")
+        self.assertContains(response, "Go to post")
+        self.assertContains(response, "Copy link")
+        self.assertContains(response, "Send in message")
+        self.assertContains(response, "Message @alice")
         self.assertContains(response, "mention-link")
+        self.assertContains(response, 'class="reel-follow-button follow-button"')
+        self.assertContains(response, 'data-action="follow"')
+        self.assertContains(response, ">Follow</button>")
         self.assertContains(response, reverse("accounts:profile_detail", args=["bob"]))
+        self.assertNotContains(response, "Edit reel")
+        self.assertNotContains(response, "Delete reel")
+
+        Follow.objects.create(follower=self.bob, following=self.alice)
+        following = self.client.get(reverse("reels:detail", args=[reel.pk]))
+        self.assertContains(following, 'class="reel-follow-button follow-button"')
+        self.assertContains(following, 'data-action="unfollow"')
+        self.assertContains(following, ">Unfollow</button>")
 
         self.client.force_login(self.alice)
         owner_response = self.client.get(reverse("reels:feed"))
         self.assertContains(owner_response, "Edit reel")
         self.assertContains(owner_response, "Delete reel")
+        self.assertContains(owner_response, "Go to post")
         self.assertNotContains(owner_response, "Report reel")
+        self.assertNotContains(owner_response, "reel-follow-button")
+
+    def test_home_feed_reels_open_viewer_and_photos_keep_detail(self):
+        reel = self.make_reel(caption="Feed reel")
+        photo = self.make_photo(caption="Feed photo")
+        self.client.force_login(self.bob)
+        home = self.client.get(reverse("core:home"))
+        self.assertEqual(home.status_code, 200)
+        self.assertContains(
+            home, f'href="{reverse("reels:detail", args=[reel.pk])}"'
+        )
+        self.assertContains(home, "post-reel-link")
+        self.assertContains(home, "post-reel-preview")
+        self.assertContains(home, "post-reel-play")
+        self.assertContains(
+            home, f'href="{reverse("posts:detail", args=[photo.pk])}"'
+        )
+        self.assertContains(home, 'class="post-image"')
+        self.assertNotContains(home, 'class="post-video"')
+        self.assertNotContains(home, "data-reel-video")
 
     def test_navigation_and_composers_link_to_reels(self):
         self.make_reel(caption="Nav reel")
@@ -337,6 +445,7 @@ class ReelFeedTests(ReelTestCase):
 
         feed = self.client.get(reverse("reels:feed"))
         self.assertContains(feed, f'href="{reverse("reels:create")}"')
+        self.assertContains(feed, "New reel")
 
         self.client.logout()
         landing = self.client.get(reverse("core:landing"))
@@ -418,7 +527,11 @@ class ReelInteractionTests(ReelTestCase):
         reel = self.make_reel(caption="Detail reel")
         anonymous = self.client.get(reel.get_absolute_url())
         self.assertEqual(anonymous.status_code, 200)
-        self.assertContains(anonymous, "post-video")
+        self.assertContains(anonymous, "post-reel-link")
+        self.assertContains(anonymous, "post-reel-preview")
+        self.assertContains(
+            anonymous, f'href="{reverse("reels:detail", args=[reel.pk])}"'
+        )
         self.assertContains(anonymous, reel.video.url)
         self.assertNotContains(anonymous, "post-image-link")
         self.assertNotContains(anonymous, "Edit reel")
@@ -518,6 +631,9 @@ class ReelRenderIntegrationTests(ReelTestCase):
             self.assertEqual(response.status_code, 200, url)
             self.assertContains(response, reel.video.url)
             self.assertContains(response, "photo-tile-video-badge")
+            self.assertContains(
+                response, f'href="{reverse("reels:detail", args=[reel.pk])}"'
+            )
 
         SavedPost.objects.create(user=self.alice, post=reel)
         self.client.force_login(self.alice)
@@ -525,6 +641,9 @@ class ReelRenderIntegrationTests(ReelTestCase):
         self.assertEqual(saved.status_code, 200)
         self.assertContains(saved, reel.video.url)
         self.assertContains(saved, "photo-tile-video-badge")
+        self.assertContains(
+            saved, f'href="{reverse("reels:detail", args=[reel.pk])}"'
+        )
 
     def test_profile_hover_card_renders_reel_thumb(self):
         reel = self.make_reel(caption="Hover reel")
@@ -533,6 +652,9 @@ class ReelRenderIntegrationTests(ReelTestCase):
         self.assertContains(response, "profile-hover-thumb--video")
         self.assertContains(response, reel.video.url)
         self.assertContains(response, "profile-hover-thumb-play")
+        self.assertContains(
+            response, f'href="{reverse("reels:detail", args=[reel.pk])}"'
+        )
 
     def test_notification_list_renders_reel_thumbnail(self):
         reel = self.make_reel(caption="Notify reel")

@@ -1,125 +1,195 @@
-/* SNAPGRAM - Reels viewport autoplay/pause (progressive enhancement, no dependencies). */
+/* SNAPGRAM - Reels viewer: autoplay, play/pause, mute, and keyboard navigation. */
 (function () {
   "use strict";
 
-  var videos = Array.prototype.slice.call(
-    document.querySelectorAll("[data-reel-video]")
-  );
-  if (!videos.length) {
+  var viewer = document.querySelector("[data-reel-viewer]");
+  var video = viewer ? viewer.querySelector("[data-reel-video]") : null;
+  if (!viewer || !video) {
     return;
   }
 
+  var player = viewer.querySelector("[data-reel-player]") || video.parentElement;
+  var toggleButton = viewer.querySelector("[data-reel-toggle]");
+  var muteButton = viewer.querySelector("[data-reel-mute]");
   var reduceMotion = window.matchMedia
     ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
     : false;
-  var autoPaused = [];
-  var activeVideo = null;
+  var userPaused = false;
+  var isVisible = true;
 
-  function markAutoPause(video) {
-    if (autoPaused.indexOf(video) === -1) {
-      autoPaused.push(video);
-    }
-  }
-
-  function clearAutoPause(video) {
-    var index = autoPaused.indexOf(video);
-    if (index !== -1) {
-      autoPaused.splice(index, 1);
-    }
-  }
-
-  function pauseAutomatically(video) {
-    if (!video || video.paused) {
+  function updatePlayUI() {
+    if (!player) {
       return;
     }
-    markAutoPause(video);
-    video.pause();
+    player.classList.toggle("is-paused", video.paused);
+    if (toggleButton) {
+      var label = video.paused ? "Play reel" : "Pause reel";
+      toggleButton.setAttribute("aria-label", label);
+      toggleButton.setAttribute("title", label);
+    }
   }
 
-  function playVideo(video) {
-    if (!video || !video.paused) {
+  function updateMuteUI() {
+    if (!muteButton) {
+      return;
+    }
+    var muted = video.muted || video.volume === 0;
+    muteButton.classList.toggle("is-muted", muted);
+    var label = muted ? "Unmute reel" : "Mute reel";
+    muteButton.setAttribute("aria-label", label);
+    muteButton.setAttribute("title", label);
+    muteButton.setAttribute("aria-pressed", muted ? "true" : "false");
+  }
+
+  function attemptPlay() {
+    if (!video.paused) {
       return;
     }
     var attempt = video.play();
     if (attempt && typeof attempt.catch === "function") {
       attempt.catch(function () {
-        /* Autoplay may be blocked; the native controls remain available. */
+        /* Autoplay may be blocked; the play overlay stays available. */
+        updatePlayUI();
       });
     }
   }
 
-  function pauseOthers(except) {
-    videos.forEach(function (video) {
-      if (video !== except) {
-        pauseAutomatically(video);
-      }
+  function playFromUser() {
+    userPaused = false;
+    attemptPlay();
+  }
+
+  function pauseFromUser() {
+    userPaused = true;
+    video.pause();
+  }
+
+  function toggleFromUser() {
+    if (video.paused) {
+      playFromUser();
+    } else {
+      pauseFromUser();
+    }
+  }
+
+  function canAutoPlay() {
+    return !reduceMotion && !userPaused && !document.hidden && isVisible;
+  }
+
+  if (player && toggleButton && muteButton) {
+    /* Enhance the native video into the Instagram-style custom controls. */
+    player.classList.add("is-enhanced");
+    video.removeAttribute("controls");
+
+    video.addEventListener("click", toggleFromUser);
+    toggleButton.addEventListener("click", toggleFromUser);
+    muteButton.addEventListener("click", function () {
+      video.muted = !video.muted;
+      updateMuteUI();
     });
   }
 
-  videos.forEach(function (video) {
-    video.addEventListener("pause", function () {
-      if (autoPaused.indexOf(video) !== -1) {
-        clearAutoPause(video);
-        return;
-      }
-      if (!video.ended) {
-        video.setAttribute("data-user-paused", "1");
-      }
-    });
-    video.addEventListener("play", function () {
-      video.removeAttribute("data-user-paused");
-      clearAutoPause(video);
-      activeVideo = video;
-      pauseOthers(video);
-    });
-  });
+  video.addEventListener("play", updatePlayUI);
+  video.addEventListener("playing", updatePlayUI);
+  video.addEventListener("pause", updatePlayUI);
+  video.addEventListener("ended", updatePlayUI);
+  video.addEventListener("loadedmetadata", updatePlayUI);
+  video.addEventListener("volumechange", updateMuteUI);
 
-  if (reduceMotion || typeof window.IntersectionObserver !== "function") {
-    /* Respect reduced motion and keep native controls when unsupported. */
-    return;
+  updatePlayUI();
+  updateMuteUI();
+
+  if (typeof window.IntersectionObserver === "function") {
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          isVisible = entry.isIntersecting && entry.intersectionRatio >= 0.5;
+          if (isVisible) {
+            if (canAutoPlay()) {
+              attemptPlay();
+            }
+          } else if (!video.paused) {
+            video.pause();
+          }
+        });
+      },
+      { threshold: [0, 0.5, 0.8] }
+    );
+    observer.observe(player || video);
+  } else if (canAutoPlay()) {
+    attemptPlay();
   }
-
-  var observer = new IntersectionObserver(
-    function (entries) {
-      entries.forEach(function (entry) {
-        var video = entry.target;
-        if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
-          activeVideo = video;
-          if (!video.hasAttribute("data-user-paused")) {
-            pauseOthers(video);
-            playVideo(video);
-          }
-        } else {
-          if (activeVideo === video) {
-            activeVideo = null;
-          }
-          pauseAutomatically(video);
-          if (!entry.isIntersecting) {
-            video.removeAttribute("data-user-paused");
-          }
-        }
-      });
-    },
-    { threshold: [0, 0.55, 0.85] }
-  );
-
-  videos.forEach(function (video) {
-    observer.observe(video);
-  });
 
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
-      videos.forEach(pauseAutomatically);
-    } else if (
-      activeVideo &&
-      !activeVideo.hasAttribute("data-user-paused")
-    ) {
-      pauseOthers(activeVideo);
-      playVideo(activeVideo);
+      if (!video.paused) {
+        video.pause();
+      }
+    } else if (canAutoPlay()) {
+      attemptPlay();
     }
   });
 
   window.addEventListener("pagehide", function () {
-    videos.forEach(pauseAutomatically);
+    if (!video.paused) {
+      video.pause();
+    }
+  });
+
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) {
+      userPaused = false;
+      if (canAutoPlay()) {
+        attemptPlay();
+      }
+    }
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    var target = event.target;
+    var tag = target && target.tagName ? target.tagName.toLowerCase() : "";
+    if (
+      target &&
+      (target.isContentEditable ||
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select")
+    ) {
+      return;
+    }
+
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      var selector =
+        event.key === "ArrowUp"
+          ? 'a[data-reel-nav="newer"]'
+          : 'a[data-reel-nav="older"]';
+      var link = viewer.querySelector(selector);
+      if (link) {
+        event.preventDefault();
+        window.location.assign(link.href);
+      }
+      return;
+    }
+
+    if (
+      (event.key === " " || event.key === "Spacebar") &&
+      player &&
+      player.classList.contains("is-enhanced") &&
+      !(target && target.closest && target.closest("button, a, summary, input, textarea, select"))
+    ) {
+      event.preventDefault();
+      toggleFromUser();
+      return;
+    }
+
+    if (event.key === "m" || event.key === "M") {
+      if (!event.repeat) {
+        video.muted = !video.muted;
+        updateMuteUI();
+      }
+    }
   });
 })();

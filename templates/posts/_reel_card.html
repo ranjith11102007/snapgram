@@ -1,64 +1,48 @@
 {% load snapgram_tags %}
-{% url 'accounts:profile_detail' username=post.author.username as author_url %}
-<article class="reel-card card" aria-labelledby="reel-author-{{ post.pk }}">
-  <header class="post-header reel-header">
-    <a class="post-avatar-link" href="{{ author_url }}" aria-label="Profile of {{ post.author.username }}" data-profile-card="{{ post.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=post.author.username %}">
-      {% if post.author.profile.avatar %}
-        <img
-          class="avatar avatar--sm"
-          src="{{ post.author.profile.avatar.url }}"
-          alt="Profile photo of {{ post.author.username }}"
-          width="44"
-          height="44"
-        >
-      {% else %}
-        <span class="avatar avatar--sm avatar--placeholder" aria-hidden="true">
-          {{ post.author.profile.initials }}
-        </span>
-      {% endif %}
-    </a>
-    <div class="post-author-info">
-      <a id="reel-author-{{ post.pk }}" class="post-author-name" href="{{ author_url }}" data-profile-card="{{ post.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=post.author.username %}">
-        {{ post.author.profile.public_name }}
+{% url 'accounts:profile_detail' username=reel.author.username as author_url %}
+<article class="reels-viewer" data-reel-viewer aria-label="Reel by {{ reel.author.username }}">
+  <aside class="reel-info" aria-label="Reel details">
+    <div class="reel-info-author">
+      <a class="reel-avatar-link" href="{{ author_url }}" aria-label="Profile of {{ reel.author.username }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">
+        {% if reel.author.profile.avatar %}
+          <img
+            class="avatar reel-avatar"
+            src="{{ reel.author.profile.avatar.url }}"
+            alt="Profile photo of {{ reel.author.username }}"
+            width="44"
+            height="44"
+          >
+        {% else %}
+          <span class="avatar reel-avatar avatar--placeholder" aria-hidden="true">{{ reel.author.profile.initials }}</span>
+        {% endif %}
       </a>
-      <span class="muted post-handle">@{{ post.author.username }}</span>
-    </div>
-    <time class="post-timestamp muted" datetime="{{ post.created_at|date:'c' }}">
-      {{ post.created_at|date:"M j, Y, g:i a" }}
-    </time>
-    <details class="post-menu">
-      <summary class="post-menu-trigger" aria-label="Reel options" title="Reel options">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <circle cx="5" cy="12" r="1.8"/>
-          <circle cx="12" cy="12" r="1.8"/>
-          <circle cx="19" cy="12" r="1.8"/>
-        </svg>
-      </summary>
-      <div class="post-menu-panel" role="menu">
-        <a class="post-menu-item" role="menuitem" href="{% url 'posts:detail' pk=post.pk %}">Open post</a>
-        <button type="button" class="post-menu-item" role="menuitem" data-share-url="{% url 'posts:detail' pk=post.pk %}">Copy link</button>
-        {% if user.is_authenticated %}
-          <button type="button" class="post-menu-item" role="menuitem" data-share-post-url="{% url 'chat:share' %}?post={{ post.pk }}">Send in message</button>
-        {% endif %}
-        {% if user.is_authenticated and user == post.author %}
-          <a class="post-menu-item" role="menuitem" href="{% url 'posts:edit' pk=post.pk %}">Edit reel</a>
-          <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'posts:delete' pk=post.pk %}">Delete reel</a>
-        {% elif user.is_authenticated %}
-          <form method="post" action="{% url 'chat:start' %}" class="post-menu-form">
-            {% csrf_token %}
-            <input type="hidden" name="username" value="{{ post.author.username }}">
-            <input type="hidden" name="panel" value="1">
-            <button type="submit" class="post-menu-item" role="menuitem">Message @{{ post.author.username }}</button>
-          </form>
-          <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'core:report_post' pk=post.pk %}">Report reel</a>
-        {% endif %}
+      <div class="reel-info-text">
+        <a class="reel-info-name" href="{{ author_url }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">
+          {{ reel.author.profile.public_name }}
+        </a>
+        <span class="reel-info-handle-row">
+          <a class="reel-info-handle" href="{{ author_url }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">@{{ reel.author.username }}</a>
+          {% if user.is_authenticated and not is_reel_owner %}
+            <button
+              type="button"
+              class="reel-follow-button follow-button"
+              data-action="{% if following_author %}unfollow{% else %}follow{% endif %}"
+              data-user="{{ reel.author.username }}"
+              data-follow-url="{% url 'social:toggle_follow' username=reel.author.username %}"
+            >{% if following_author %}Unfollow{% else %}Follow{% endif %}</button>
+          {% endif %}
+        </span>
       </div>
-    </details>
-  </header>
+    </div>
+    {% if reel.caption %}
+      <p class="reel-caption">{{ reel.caption|mentionize }}</p>
+    {% endif %}
+    <time class="reel-time" datetime="{{ reel.created_at|date:'c' }}">{{ reel.created_at|date:"M j, Y, g:i a" }}</time>
+  </aside>
 
-  <div class="reel-stage">
+  <div class="reel-player" data-reel-player>
     <video
-      class="reel-video"
+      class="reel-stage-video"
       data-reel-video
       muted
       loop
@@ -66,78 +50,173 @@
       preload="metadata"
       controls
       controlslist="nodownload"
-      aria-label="Reel by @{{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
+      aria-label="Reel by @{{ reel.author.username }}{% if reel.caption %}: {{ reel.caption|truncatechars:100 }}{% endif %}"
     >
-      <source src="{{ post.video.url }}" type="{{ post.video_type }}">
-      Your browser cannot play this reel. <a href="{{ post.video.url }}">Open the video file</a>.
+      <source src="{{ reel.video.url }}" type="{{ reel.video_type }}">
+      Your browser cannot play this reel. <a href="{{ reel.video.url }}">Open the video file</a>.
     </video>
+    <button type="button" class="reel-play-toggle" data-reel-toggle aria-label="Play reel" title="Play reel">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
+    </button>
+    <button type="button" class="reel-mute-toggle is-muted" data-reel-mute aria-label="Unmute reel" aria-pressed="true" title="Unmute reel">
+      <svg class="reel-icon-unmuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/>
+        <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
+      </svg>
+      <svg class="reel-icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/>
+        <path d="m16 9.5 5 5M21 9.5l-5 5"/>
+      </svg>
+    </button>
   </div>
 
-  <div class="post-body reel-body">
-    <footer class="post-footer">
-      <div class="post-actions-row">
-        {% if user.is_authenticated %}
-          <form method="post" action="{% url 'posts:toggle_like' pk=post.pk %}" class="inline-form like-form">
-            {% csrf_token %}
-            <button class="btn btn--like-toggle like-button small-button" type="submit" data-post-id="{{ post.pk }}" data-action="{% if post.user_liked %}unlike{% else %}like{% endif %}" aria-label="{% if post.user_liked %}Unlike{% else %}Like{% endif %} reel" aria-pressed="{% if post.user_liked %}true{% else %}false{% endif %}" title="{% if post.user_liked %}Unlike{% else %}Like{% endif %}">
-              <svg class="like-icon like-icon--filled" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-              </svg>
-              <svg class="like-icon like-icon--outline" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20.5l-1.3-1.18C5.6 14.75 2.5 11.94 2.5 8.5 2.5 5.7 4.7 3.5 7.5 3.5c1.58 0 3.1.74 4.5 2.13 1.4-1.39 2.92-2.13 4.5-2.13 2.8 0 5 2.2 5 5 0 3.44-3.1 6.25-8.2 10.82L12 20.5z"/>
-              </svg>
-            </button>
-          </form>
-        {% endif %}
-        <span class="like-count small-count" data-like-count="{{ post.pk }}">{{ post.like_count }}</span>
+  <aside class="reel-rail" aria-label="Reel actions">
+    <div class="reel-action-item">
+      {% if user.is_authenticated %}
+        <form method="post" action="{% url 'posts:toggle_like' pk=reel.pk %}" class="inline-form like-form">
+          {% csrf_token %}
+          <button
+            class="reel-action like-button"
+            type="submit"
+            data-post-id="{{ reel.pk }}"
+            data-action="{% if reel.user_liked %}unlike{% else %}like{% endif %}"
+            aria-label="{% if reel.user_liked %}Unlike{% else %}Like{% endif %} reel"
+            aria-pressed="{% if reel.user_liked %}true{% else %}false{% endif %}"
+            title="{% if reel.user_liked %}Unlike{% else %}Like{% endif %}"
+          >
+            <svg class="like-icon like-icon--filled" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+            <svg class="like-icon like-icon--outline" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20.5l-1.3-1.18C5.6 14.75 2.5 11.94 2.5 8.5 2.5 5.7 4.7 3.5 7.5 3.5c1.58 0 3.1.74 4.5 2.13 1.4-1.39 2.92-2.13 4.5-2.13 2.8 0 5 2.2 5 5 0 3.44-3.1 6.25-8.2 10.82L12 20.5z"/>
+            </svg>
+          </button>
+        </form>
+      {% else %}
+        <span class="reel-action reel-action--static" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20.5l-1.3-1.18C5.6 14.75 2.5 11.94 2.5 8.5 2.5 5.7 4.7 3.5 7.5 3.5c1.58 0 3.1.74 4.5 2.13 1.4-1.39 2.92-2.13 4.5-2.13 2.8 0 5 2.2 5 5 0 3.44-3.1 6.25-8.2 10.82L12 20.5z"/>
+          </svg>
+        </span>
+      {% endif %}
+      <span class="like-count reel-action-count" data-like-count="{{ reel.pk }}">{{ reel.like_count }}</span>
+    </div>
+
+    <div class="reel-action-item">
+      <a
+        class="reel-action comment-button"
+        href="{% url 'posts:detail' pk=reel.pk %}#comments"
+        aria-label="View comments ({{ reel.comment_count|default:0 }})"
+        title="Comments"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>
+        </svg>
+      </a>
+      <span class="reel-action-count comment-count" data-comment-count="{{ reel.pk }}">{{ reel.comment_count|default:0 }}</span>
+    </div>
+
+    <div class="reel-action-item">
+      <button
+        class="reel-action share-button"
+        type="button"
+        data-share-url="{% url 'reels:detail' pk=reel.pk %}"
+        {% if user.is_authenticated %}data-share-post-url="{% url 'chat:share' %}?post={{ reel.pk }}"{% endif %}
+        aria-label="{% if user.is_authenticated %}Share reel{% else %}Copy link to reel{% endif %}"
+        title="{% if user.is_authenticated %}Share reel{% else %}Copy link{% endif %}"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/>
+          <path d="M16 6l-4-4-4 4M12 2v13"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="reel-action-item">
+      {% if user.is_authenticated %}
+        <form method="post" action="{% url 'posts:toggle_save' pk=reel.pk %}" class="inline-form save-form">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button
+            class="reel-action save-button{% if reel.user_saved %} is-saved{% endif %}"
+            type="submit"
+            aria-label="{% if reel.user_saved %}Remove from saved posts{% else %}Save reel{% endif %}"
+            aria-pressed="{% if reel.user_saved %}true{% else %}false{% endif %}"
+            title="{% if reel.user_saved %}Remove from saved{% else %}Save reel{% endif %}"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="{% if reel.user_saved %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>
+            </svg>
+          </button>
+        </form>
+      {% else %}
         <a
-          class="btn btn--icon comment-button small-button"
-          href="{% url 'posts:detail' pk=post.pk %}#comments"
-          aria-label="View comments ({{ post.comment_count|default:0 }})"
-          title="Comments"
+          class="reel-action"
+          href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}"
+          aria-label="Log in to save this reel"
+          title="Log in to save"
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"/>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>
           </svg>
-          <span class="post-action-count comment-count" data-comment-count="{{ post.pk }}">{{ post.comment_count|default:0 }}</span>
         </a>
-        <button
-          class="btn btn--icon share-button small-button"
-          type="button"
-          data-share-url="{% url 'posts:detail' pk=post.pk %}"
-          {% if user.is_authenticated %}data-share-post-url="{% url 'chat:share' %}?post={{ post.pk }}"{% endif %}
-          aria-label="{% if user.is_authenticated %}Share reel{% else %}Copy link to reel{% endif %}"
-          title="{% if user.is_authenticated %}Share reel{% else %}Copy link{% endif %}"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/>
-            <path d="M16 6l-4-4-4 4M12 2v13"/>
-          </svg>
-        </button>
-        <span class="post-actions-spacer" aria-hidden="true"></span>
-        <a class="post-permalink" href="{% url 'posts:detail' pk=post.pk %}">View post</a>
-        {% if user.is_authenticated %}
-          <form method="post" action="{% url 'posts:toggle_save' pk=post.pk %}" class="inline-form save-form">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.get_full_path }}">
-            <button
-              class="btn btn--icon save-button small-button{% if post.user_saved %} is-saved{% endif %}"
-              type="submit"
-              aria-label="{% if post.user_saved %}Remove from saved posts{% else %}Save reel{% endif %}"
-              aria-pressed="{% if post.user_saved %}true{% else %}false{% endif %}"
-              title="{% if post.user_saved %}Remove from saved{% else %}Save reel{% endif %}"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="{% if post.user_saved %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>
-              </svg>
-            </button>
-          </form>
-        {% endif %}
-      </div>
-    </footer>
+      {% endif %}
+    </div>
 
-    {% if post.caption %}
-      <p class="post-caption"><span class="post-caption-author">{{ post.author.username }}</span> {{ post.caption|mentionize }}</p>
+    <div class="reel-action-item reel-action-item--menu">
+      <details class="post-menu reel-menu">
+        <summary class="post-menu-trigger reel-action" aria-label="Reel options" title="Reel options">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.8"/>
+            <circle cx="12" cy="12" r="1.8"/>
+            <circle cx="19" cy="12" r="1.8"/>
+          </svg>
+        </summary>
+        <div class="post-menu-panel reel-menu-panel" role="menu">
+          {% if user.is_authenticated and not is_reel_owner %}
+            <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'core:report_post' pk=reel.pk %}">Report reel</a>
+          {% endif %}
+          <a class="post-menu-item" role="menuitem" href="{% url 'posts:detail' pk=reel.pk %}">Go to post</a>
+          <button type="button" class="post-menu-item" role="menuitem" data-share-url="{% url 'reels:detail' pk=reel.pk %}">Copy link</button>
+          {% if user.is_authenticated %}
+            <button type="button" class="post-menu-item" role="menuitem" data-share-post-url="{% url 'chat:share' %}?post={{ reel.pk }}">Send in message</button>
+          {% endif %}
+          {% if is_reel_owner %}
+            <a class="post-menu-item" role="menuitem" href="{% url 'posts:edit' pk=reel.pk %}">Edit reel</a>
+            <a class="post-menu-item post-menu-item--danger" role="menuitem" href="{% url 'posts:delete' pk=reel.pk %}">Delete reel</a>
+          {% elif user.is_authenticated %}
+            <form method="post" action="{% url 'chat:start' %}" class="post-menu-form">
+              {% csrf_token %}
+              <input type="hidden" name="username" value="{{ reel.author.username }}">
+              <input type="hidden" name="panel" value="1">
+              <button type="submit" class="post-menu-item" role="menuitem">Message @{{ reel.author.username }}</button>
+            </form>
+          {% else %}
+            <a class="post-menu-item" role="menuitem" href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">Log in to report</a>
+          {% endif %}
+        </div>
+      </details>
+    </div>
+  </aside>
+
+  <nav class="reels-nav" aria-label="Reel navigation">
+    {% if newer_reel %}
+      <a class="reels-nav-btn" href="{% url 'reels:detail' pk=newer_reel.pk %}" data-reel-nav="newer" aria-label="Newer reel" title="Newer reel (Up arrow)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+      </a>
+    {% else %}
+      <span class="reels-nav-btn is-disabled" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
+      </span>
     {% endif %}
-  </div>
+    {% if older_reel %}
+      <a class="reels-nav-btn" href="{% url 'reels:detail' pk=older_reel.pk %}" data-reel-nav="older" aria-label="Older reel" title="Older reel (Down arrow)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </a>
+    {% else %}
+      <span class="reels-nav-btn is-disabled" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
+    {% endif %}
+  </nav>
 </article>

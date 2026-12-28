@@ -115,13 +115,15 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 
 | Page | URL | Access |
 | --- | --- | --- |
-| Reels feed | `/reels/` | Public (newest first, 6 per page) |
+| Reels viewer | `/reels/` (latest) and `/reels/<id>/` | Public |
 | Create a reel | `/reels/new/` | Authenticated |
 
 - A reel is a `Post` with a video file instead of an image; a database check constraint requires exactly one media file. Likes, comments, saves, mentions, reports, notifications, search, chat sharing, profile grids, and moderation/admin flows treat reels like other posts.
 - Reel uploads accept MP4 or WebM up to 25 MB, with the same signature/extension validation as story videos. An optional caption (max 2200 characters) is supported and `@username` mentions become profile links.
-- The new Reels feed plays the visible reel muted, pauses reels when they scroll off-screen, and exposes native controls for unmute, scrubbing, and fullscreen. Reels links appear in the desktop sidebar, mobile bottom navigation, home composer, and right-rail shortcuts.
+- The Reels viewer shows one vertical 9:16 reel at a time with the uploader, caption, and follow button aligned on the left, like/comment/share/save actions and the 3-dot menu on the right, and newer/older navigation arrows. Reel previews in the home feed and reel tiles on profiles, Discover, and Saved open the viewer directly.
+- Videos play muted when visible, pause off-screen, and provide custom play/pause and mute controls with a native-controls fallback. Reels links appear in the desktop sidebar, mobile bottom navigation, home composer, and right-rail shortcuts.
 - Reel authors can edit the caption (keeping the uploaded video) or delete the reel; deleting removes the stored video after the transaction commits.
+- Feed photos keep their natural aspect ratio so wide and tall images display fully instead of being cropped.
 
 ## Phase 3 features (local inspection)
 

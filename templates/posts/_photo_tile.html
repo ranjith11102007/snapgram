@@ -1,7 +1,7 @@
 <a
   class="photo-tile"
-  href="{% url 'posts:detail' pk=post.pk %}"
-  aria-label="View {% if post.video %}reel{% else %}post{% endif %} by {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
+  {% if post.video %}href="{% url 'reels:detail' pk=post.pk %}"{% else %}href="{% url 'posts:detail' pk=post.pk %}"{% endif %}
+  aria-label="{% if post.video %}Watch reel by{% else %}View post by{% endif %} {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
 >
   {% if post.video %}
     <video

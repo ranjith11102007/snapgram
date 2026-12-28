@@ -57,19 +57,27 @@
   </header>
 
   {% if post.video %}
-    <div class="post-video-wrap">
+    <a
+      class="post-reel-link"
+      href="{% url 'reels:detail' pk=post.pk %}"
+      aria-label="Watch reel posted by {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
+    >
       <video
-        class="post-video"
-        controls
+        class="post-reel-preview"
+        src="{{ post.video.url }}#t=0.1"
         muted
         playsinline
         preload="metadata"
-        aria-label="Reel posted by @{{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
-      >
-        <source src="{{ post.video.url }}" type="{{ post.video_type }}">
-        Your browser cannot play this reel. <a href="{{ post.video.url }}">Open the video file</a>.
-      </video>
-    </div>
+        aria-hidden="true"
+        tabindex="-1"
+      ></video>
+      <span class="post-reel-badge" aria-hidden="true">Reel</span>
+      <span class="post-reel-play" aria-hidden="true">
+        <span>
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+        </span>
+      </span>
+    </a>
   {% else %}
     <a class="post-image-link" href="{% url 'posts:detail' pk=post.pk %}" data-post-id="{{ post.pk }}">
       <img
