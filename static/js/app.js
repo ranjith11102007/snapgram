@@ -259,7 +259,13 @@
         return;
       }
       var link = event.target && event.target.closest ? event.target.closest("a[href]") : null;
-      if (!link || link.hasAttribute("download") || link.hasAttribute("data-no-loader")) {
+      if (
+        !link ||
+        link.hasAttribute("download") ||
+        link.hasAttribute("data-no-loader") ||
+        link.hasAttribute("data-reel-overlay-link") ||
+        (link.closest && link.closest("[data-reel-overlay]"))
+      ) {
         return;
       }
       var target = link.getAttribute("target");
@@ -304,7 +310,14 @@
       if (!form || !form.tagName || form.tagName.toLowerCase() !== "form") {
         return;
       }
-      if (form.hasAttribute("data-no-loader")) {
+      if (
+        form.hasAttribute("data-no-loader") ||
+        form.classList.contains("like-form") ||
+        form.classList.contains("save-form") ||
+        form.hasAttribute("data-comment-form") ||
+        form.hasAttribute("data-comment-edit-form") ||
+        form.hasAttribute("data-comment-delete-form")
+      ) {
         return;
       }
       var target = form.getAttribute("target");
@@ -322,36 +335,38 @@
 
   window.addEventListener("pageshow", stopPageLoader);
 
-  document.querySelectorAll("[data-share-url]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      if (button.hasAttribute("data-share-post-url")) {
-        return;
-      }
-      var url = button.getAttribute("data-share-url");
-      if (!url) {
-        return;
-      }
-      var absolute = new URL(url, window.location.origin).href;
-      function confirmCopy() {
-        button.classList.add("is-copied");
-        showToast("Link copied to clipboard");
-        window.setTimeout(function () {
-          button.classList.remove("is-copied");
-        }, 1800);
-      }
-      function fallbackCopy() {
-        if (legacyCopy(absolute)) {
-          confirmCopy();
-        } else {
-          showToast("Copy this link: " + absolute);
-        }
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(absolute).then(confirmCopy, fallbackCopy);
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest
+      ? event.target.closest("[data-share-url]")
+      : null;
+    if (!button || button.hasAttribute("data-share-post-url")) {
+      return;
+    }
+    var url = button.getAttribute("data-share-url");
+    if (!url) {
+      return;
+    }
+    event.preventDefault();
+    var absolute = new URL(url, window.location.origin).href;
+    function confirmCopy() {
+      button.classList.add("is-copied");
+      showToast("Link copied to clipboard");
+      window.setTimeout(function () {
+        button.classList.remove("is-copied");
+      }, 1800);
+    }
+    function fallbackCopy() {
+      if (legacyCopy(absolute)) {
+        confirmCopy();
       } else {
-        fallbackCopy();
+        showToast("Copy this link: " + absolute);
       }
-    });
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(absolute).then(confirmCopy, fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
   });
 
   // Like buttons update without leaving the page; double-tap likes post images.
@@ -557,20 +572,24 @@
     });
   });
 
-  document.querySelectorAll(".like-form").forEach(function (form) {
-    form.addEventListener("submit", function (event) {
-      var button = form.querySelector(".like-button");
-      if (!button || typeof window.fetch !== "function") {
-        return;
-      }
-      var postId = button.getAttribute("data-post-id");
-      if (!postId) {
-        return;
-      }
-      event.preventDefault();
-      var action = button.getAttribute("data-action") === "unlike" ? "unlike" : "like";
-      performLikeAction(postId, action);
-    });
+  document.addEventListener("submit", function (event) {
+    var form = event.target.closest
+      ? event.target.closest(".like-form")
+      : null;
+    if (!form) {
+      return;
+    }
+    var button = form.querySelector(".like-button");
+    if (!button || typeof window.fetch !== "function") {
+      return;
+    }
+    var postId = button.getAttribute("data-post-id");
+    if (!postId) {
+      return;
+    }
+    event.preventDefault();
+    var action = button.getAttribute("data-action") === "unlike" ? "unlike" : "like";
+    performLikeAction(postId, action);
   });
 
   // Subtle pointer spotlight that follows the cursor over feed cards.

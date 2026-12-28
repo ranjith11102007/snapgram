@@ -1,0 +1,36 @@
+{% load snapgram_tags %}
+<li class="reel-comment" id="comment-{{ comment.pk }}" data-comment-id="{{ comment.pk }}">
+  <a class="reel-comment-avatar" href="{% url 'accounts:profile_detail' username=comment.author.username %}" aria-label="Profile of {{ comment.author.username }}" data-profile-card="{{ comment.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=comment.author.username %}">
+    {% if comment.author.profile.avatar %}
+      <img class="avatar reel-comment-avatar-img" src="{{ comment.author.profile.avatar.url }}" alt="" width="32" height="32">
+    {% else %}
+      <span class="avatar reel-comment-avatar-img avatar--placeholder" aria-hidden="true">{{ comment.author.profile.initials }}</span>
+    {% endif %}
+  </a>
+  <div class="reel-comment-body">
+    <div class="reel-comment-head">
+      <a class="reel-comment-author" href="{% url 'accounts:profile_detail' username=comment.author.username %}" data-profile-card="{{ comment.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=comment.author.username %}">{{ comment.author.profile.public_name }}</a>
+      <span class="reel-comment-handle">@{{ comment.author.username }}</span>
+      <time class="reel-comment-time" datetime="{{ comment.created_at|date:'c' }}">{{ comment.created_at|timesince }} ago</time>
+    </div>
+    <p class="reel-comment-text">{{ comment.text|mentionize }}</p>
+    {% if comment.author_id == user.pk %}
+      <div class="reel-comment-actions" data-comment-actions>
+        <button type="button" class="reel-comment-action" data-comment-edit-toggle>Edit</button>
+        <form method="post" action="{% url 'posts:comment_delete' pk=comment.post_id comment_id=comment.pk %}" class="inline-form reel-comment-delete-form" data-comment-delete-form data-no-loader>
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{% url 'reels:detail' pk=comment.post_id %}">
+          <button type="submit" class="reel-comment-action reel-comment-action--danger comment-delete-link">Delete</button>
+        </form>
+      </div>
+      <form method="post" action="{% url 'posts:comment_edit' pk=comment.post_id comment_id=comment.pk %}" class="reel-comment-edit-form" data-comment-edit-form data-no-loader hidden>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'reels:detail' pk=comment.post_id %}">
+        <label class="visually-hidden" for="comment-edit-{{ comment.pk }}">Edit comment</label>
+        <input type="text" id="comment-edit-{{ comment.pk }}" name="text" value="{{ comment.text }}" maxlength="1000" required>
+        <button type="submit" class="btn btn--sm">Save</button>
+        <button type="button" class="reel-comment-action" data-comment-edit-cancel>Cancel</button>
+      </form>
+    {% endif %}
+  </div>
+</li>

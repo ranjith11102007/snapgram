@@ -60,6 +60,7 @@
     <a
       class="post-reel-link"
       href="{% url 'reels:detail' pk=post.pk %}"
+      data-reel-overlay-link
       aria-label="Watch reel posted by {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
     >
       <video

@@ -1,6 +1,6 @@
 <a
   class="photo-tile"
-  {% if post.video %}href="{% url 'reels:detail' pk=post.pk %}"{% else %}href="{% url 'posts:detail' pk=post.pk %}"{% endif %}
+  {% if post.video %}href="{% url 'reels:detail' pk=post.pk %}" data-reel-overlay-link{% else %}href="{% url 'posts:detail' pk=post.pk %}"{% endif %}
   aria-label="{% if post.video %}Watch reel by{% else %}View post by{% endif %} {{ post.author.username }}{% if post.caption %}: {{ post.caption|truncatechars:100 }}{% endif %}"
 >
   {% if post.video %}

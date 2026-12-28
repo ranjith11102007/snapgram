@@ -7,10 +7,12 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from apps.core.video_utils import MAX_VIDEO_BYTES
 from apps.social.services import is_following
 
 from .forms import PostEditForm, PostForm, ReelEditForm, ReelForm
@@ -29,7 +31,6 @@ from .services import (
     create_comment,
     edit_comment,
     delete_comment,
-    get_comment,
 )
 
 
@@ -44,13 +45,21 @@ REEL_ORDERING = ("-created_at", "-pk")
 
 
 def _reel_queryset():
-    """Reels with the counts the viewer needs, annotated in one query."""
+    """Reels with counts and comments the viewer needs."""
     return (
         Post.objects.exclude(video="")
         .select_related("author__profile")
         .annotate(
             like_count=Count("likes", distinct=True),
             comment_count=Count("comments", distinct=True),
+        )
+        .prefetch_related(
+            Prefetch(
+                "comments",
+                queryset=Comment.objects.select_related("author__profile").order_by(
+                    "created_at", "pk"
+                ),
+            )
         )
     )
 
@@ -90,17 +99,16 @@ def _render_reel_viewer(request, reel):
         if request.user.is_authenticated and not is_reel_owner
         else False
     )
-    return render(
-        request,
-        "posts/reels.html",
-        {
-            "reel": reel,
-            "newer_reel": newer_reel,
-            "older_reel": older_reel,
-            "is_reel_owner": is_reel_owner,
-            "following_author": following_author,
-        },
-    )
+    context = {
+        "reel": reel,
+        "newer_reel": newer_reel,
+        "older_reel": older_reel,
+        "is_reel_owner": is_reel_owner,
+        "following_author": following_author,
+    }
+    if request.GET.get("viewer") == "1":
+        return render(request, "posts/_reel_card.html", context)
+    return render(request, "posts/reels.html", context)
 
 
 def reels_feed(request):
@@ -119,6 +127,7 @@ def reel_detail(request, pk):
 
 @login_required
 def reel_create(request):
+    wizard_step = "select"
     if request.method == "POST":
         form = ReelForm(request.POST, request.FILES)
         if form.is_valid():
@@ -126,14 +135,21 @@ def reel_create(request):
             post.author = request.user
             post.save()
             messages.success(request, "Your reel has been published.")
-            return redirect(post.get_absolute_url())
+            return redirect("reels:detail", pk=post.pk)
+        wizard_step = "select" if form.errors.get("video") else "details"
     else:
         form = ReelForm()
 
     return render(
         request,
         "posts/reel_form.html",
-        {"form": form, "is_edit": False},
+        {
+            "form": form,
+            "is_edit": False,
+            "wizard_step": wizard_step,
+            "max_video_bytes": MAX_VIDEO_BYTES,
+            "max_caption_length": 2200,
+        },
     )
 
 
@@ -252,6 +268,15 @@ def toggle_save(request, pk):
         save_post(request.user, post)
         saved = True
         messages.success(request, "Post saved.")
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "ok": True,
+                "post_id": post.pk,
+                "saved": saved,
+                "action": "unsave" if saved else "save",
+            }
+        )
     next_url = request.POST.get("next", "")
     if url_has_allowed_host_and_scheme(
         next_url,
@@ -262,6 +287,33 @@ def toggle_save(request, pk):
     return redirect("posts:detail", pk=pk)
 
 
+def _comment_redirect(request, pk):
+    """Return to the reel that submitted the form, or the post detail page."""
+    next_url = request.POST.get("next", "")
+    if url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect("posts:detail", pk=pk)
+
+
+def _comment_payload(request, comment, post):
+    """JSON payload with freshly rendered comment markup for the reel viewer."""
+    return {
+        "comment": {
+            "id": comment.pk,
+            "html": render_to_string(
+                "posts/_comment_item.html",
+                {"comment": comment, "user": request.user},
+                request=request,
+            ),
+        },
+        "comment_count": Comment.objects.filter(post=post).count(),
+    }
+
+
 @login_required
 @require_POST
 def add_comment(request, pk):
@@ -270,48 +322,110 @@ def add_comment(request, pk):
     text = request.POST.get("text", "").strip()
     try:
         comment, created = create_comment(request.user, post, text)
-        if created:
-            messages.success(request, "Your comment has been posted.")
-        else:
-            messages.error(request, "Comment cannot be empty.")
     except DjangoValidationError:
-        messages.error(request, "Comment is too long (max 1000 characters).")
-    return redirect("posts:detail", pk=pk)
+        error = "Comment is too long (max 1000 characters)."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": error}, status=400)
+        messages.error(request, error)
+        return _comment_redirect(request, pk)
+
+    if not created:
+        error = "Comment cannot be empty."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": error}, status=400)
+        messages.error(request, error)
+        return _comment_redirect(request, pk)
+
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "ok": True,
+                "message": "Your comment has been posted.",
+                **_comment_payload(request, comment, post),
+            },
+            status=201,
+        )
+    messages.success(request, "Your comment has been posted.")
+    return _comment_redirect(request, pk)
 
 
 @login_required
 @require_POST
 def comment_edit(request, pk, comment_id):
     """POST: edit a comment (own only)."""
-    comment = get_object_or_404(Comment, pk=comment_id, post_id=pk)
+    post = get_object_or_404(Post, pk=pk)
+    comment = get_object_or_404(
+        Comment.objects.select_related("author__profile"),
+        pk=comment_id,
+        post_id=pk,
+    )
     new_text = request.POST.get("text", "").strip()
-    comment, changed = edit_comment(comment, new_text, request.user)
-    if changed:
-        messages.success(request, "Your comment has been updated.")
-    else:
-        messages.error(request, "Cannot update comment with empty text.")
+    if not new_text:
+        error = "Cannot update comment with empty text."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": error}, status=400)
+        messages.error(request, error)
+        return _comment_redirect(request, pk)
 
-    return redirect("posts:detail", pk=pk)
+    if comment.author_id != request.user.pk:
+        error = "You can only edit your own comments."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": error}, status=403)
+        messages.error(request, error)
+        return _comment_redirect(request, pk)
+
+    comment, changed = edit_comment(comment, new_text, request.user)
+    if not changed:
+        error = "Cannot update comment with empty text."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": error}, status=400)
+        messages.error(request, error)
+        return _comment_redirect(request, pk)
+
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "ok": True,
+                "message": "Your comment has been updated.",
+                **_comment_payload(request, comment, post),
+            }
+        )
+    messages.success(request, "Your comment has been updated.")
+    return _comment_redirect(request, pk)
 
 
 @login_required
 @require_POST
 def comment_delete(request, pk, comment_id):
     """POST: delete a comment (own only)."""
+    post = get_object_or_404(Post, pk=pk)
     comment = get_object_or_404(Comment, pk=comment_id, post_id=pk)
     success = delete_comment(comment, request.user)
     if success:
+        if _wants_json(request):
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "comment_id": comment_id,
+                    "comment_count": Comment.objects.filter(post=post).count(),
+                    "message": "Your comment has been deleted.",
+                }
+            )
         messages.success(request, "Your comment has been deleted.")
     else:
-        messages.error(request, "You can only delete your own comments.")
+        error = "You can only delete your own comments."
+        if _wants_json(request):
+            return JsonResponse({"ok": False, "error": error}, status=403)
+        messages.error(request, error)
 
-    return redirect("posts:detail", pk=pk)
+    return _comment_redirect(request, pk)
 
 
 @login_required
 def post_edit(request, pk):
     post = _get_owned_post(request.user, pk)
     if post.is_reel:
+        original_caption = post.caption
         if request.method == "POST":
             form = ReelEditForm(request.POST, instance=post)
             if form.is_valid():
@@ -323,7 +437,14 @@ def post_edit(request, pk):
         return render(
             request,
             "posts/reel_form.html",
-            {"form": form, "post": post, "is_edit": True},
+            {
+                "form": form,
+                "post": post,
+                "is_edit": True,
+                "initial_caption": original_caption,
+                "max_video_bytes": MAX_VIDEO_BYTES,
+                "max_caption_length": 2200,
+            },
         )
 
     old_image = post.image if post.image else None

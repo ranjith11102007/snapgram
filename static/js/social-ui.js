@@ -714,6 +714,13 @@
       if (shareSheet.hidden) {
         return;
       }
+      if (shareBody) {
+        shareBody.classList.remove("share-sheet-dialog--reel");
+        var playingPreview = shareBody.querySelector("video");
+        if (playingPreview) {
+          playingPreview.pause();
+        }
+      }
       shareSheet.hidden = true;
       document.body.classList.remove("has-share-sheet");
       if (restoreFocus && shareTrigger && typeof shareTrigger.focus === "function") {
@@ -753,6 +760,17 @@
             return;
           }
           shareBody.innerHTML = html;
+          shareBody.classList.toggle(
+            "share-sheet-dialog--reel",
+            Boolean(shareBody.querySelector(".share-post-preview--reel"))
+          );
+          var previewVideo = shareBody.querySelector(".share-post-preview-video");
+          if (previewVideo) {
+            var playAttempt = previewVideo.play();
+            if (playAttempt && typeof playAttempt.catch === "function") {
+              playAttempt.catch(function () {});
+            }
+          }
           var firstButton = shareBody.querySelector(
             ".share-people-list button, .share-sheet-content a.btn, [data-share-close]"
           );

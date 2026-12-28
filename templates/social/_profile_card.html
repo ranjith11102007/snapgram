@@ -35,7 +35,7 @@
   {% if recent_posts %}
     <div class="profile-hover-thumbs" aria-label="Recent posts by {{ card_user.username }}">
       {% for post in recent_posts %}
-        <a class="{% if post.video %}profile-hover-thumb--video{% endif %}" href="{% if post.video %}{% url 'reels:detail' pk=post.pk %}{% else %}{{ post.get_absolute_url }}{% endif %}" aria-label="{% if post.video %}Watch reel{% else %}View post{% endif %} by {{ card_user.username }}">
+        <a class="{% if post.video %}profile-hover-thumb--video{% endif %}" href="{% if post.video %}{% url 'reels:detail' pk=post.pk %}{% else %}{{ post.get_absolute_url }}{% endif %}"{% if post.video %} data-reel-overlay-link{% endif %} aria-label="{% if post.video %}Watch reel{% else %}View post{% endif %} by {{ card_user.username }}">
           {% if post.video %}
             <video src="{{ post.video.url }}#t=0.1" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>
             <span class="profile-hover-thumb-play" aria-hidden="true">

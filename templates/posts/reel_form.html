@@ -1,35 +1,25 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block body_class %}page-form page-reel-form{% endblock %}
 
 {% block title %}{% if is_edit %}Edit reel{% else %}New reel{% endif %} &middot; SNAPGRAM{% endblock %}
 
 {% block content %}
-  <section class="form-card card">
-    <p class="eyebrow">{% if is_edit %}Refine your reel{% else %}Short video{% endif %}</p>
-    <h1>{% if is_edit %}Edit reel{% else %}Create a reel{% endif %}</h1>
-    <p class="muted">{% if is_edit %}Update your reel caption. Your video stays the same.{% else %}Upload an MP4 or WebM video up to 25 MB. Reels can be liked, commented on, and shared like any post.{% endif %}</p>
+  {% if is_edit %}
+    <section class="form-card card reel-edit-card">
+      <p class="eyebrow">Refine your reel</p>
+      <h1>Edit reel</h1>
+      <p class="muted">Update your reel caption. Your video stays the same.</p>
 
-    <form method="post" enctype="multipart/form-data" novalidate>
-      {% csrf_token %}
-      {% if form.non_field_errors %}
-        <ul class="error-list" role="alert">
-          {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
-        </ul>
-      {% endif %}
+      <form method="post" class="reel-edit-form" data-reel-edit-form data-initial-caption="{{ initial_caption }}" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <ul class="error-list" role="alert">
+            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+        {% endif %}
 
-      {% for field in form %}
-        <div class="form-row{% if field.name == 'video' %} form-row--upload{% endif %}">
-          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {{ field }}
-          {% if field.help_text %}<small class="help-text">{{ field.help_text }}</small>{% endif %}
-          {% for error in field.errors %}
-            <p class="field-error" role="alert">{{ error }}</p>
-          {% endfor %}
-        </div>
-      {% endfor %}
-
-      {% if is_edit and post.video %}
         <div class="form-row">
           <span class="muted">Current reel</span>
           <video class="post-preview post-preview--video" controls muted playsinline preload="metadata" aria-label="Current reel for this post">
@@ -37,12 +27,202 @@
             Your browser cannot play this reel.
           </video>
         </div>
-      {% endif %}
 
-      <div class="form-actions">
-        <button type="submit" class="btn">{% if is_edit %}Save changes{% else %}Publish reel{% endif %}</button>
-        <a class="btn btn--secondary" href="{% if is_edit %}{% url 'posts:detail' pk=post.pk %}{% else %}{% url 'reels:feed' %}{% endif %}">Cancel</a>
+        <div class="form-row">
+          <label for="{{ form.caption.id_for_label }}">{{ form.caption.label }}</label>
+          {{ form.caption }}
+          <div class="reel-caption-meta">
+            <small class="help-text">Optional. Add a caption with #hashtags or @mentions.</small>
+            <span class="reel-caption-count" data-caption-count aria-live="polite">{{ form.caption.value|default_if_none:''|length }} / {{ max_caption_length }}</span>
+          </div>
+          {% for error in form.caption.errors %}
+            <p class="field-error" role="alert">{{ error }}</p>
+          {% endfor %}
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn">Save changes</button>
+          <a class="btn btn--secondary" href="{% url 'posts:detail' pk=post.pk %}" data-reel-cancel>Cancel</a>
+        </div>
+      </form>
+    </section>
+  {% else %}
+    <section class="reel-wizard-card card" aria-labelledby="reel-wizard-title">
+      <header class="reel-wizard-head">
+        <div>
+          <p class="eyebrow">Short video</p>
+          <h1 id="reel-wizard-title">Create a reel</h1>
+        </div>
+        <a class="reel-wizard-close" href="{% url 'reels:feed' %}" data-reel-cancel aria-label="Cancel and close" title="Cancel">&times;</a>
+      </header>
+
+      <ol class="reel-wizard-steps" data-reel-wizard-progress aria-label="Upload steps">
+        <li class="reel-wizard-progress-step is-active" data-wizard-progress-step="select" aria-current="step">
+          <span class="reel-wizard-progress-dot">1</span>
+          <span class="reel-wizard-progress-label">Select</span>
+        </li>
+        <li class="reel-wizard-progress-step" data-wizard-progress-step="preview">
+          <span class="reel-wizard-progress-dot">2</span>
+          <span class="reel-wizard-progress-label">Preview</span>
+        </li>
+        <li class="reel-wizard-progress-step" data-wizard-progress-step="details">
+          <span class="reel-wizard-progress-dot">3</span>
+          <span class="reel-wizard-progress-label">Details</span>
+        </li>
+        <li class="reel-wizard-progress-step" data-wizard-progress-step="share">
+          <span class="reel-wizard-progress-dot">4</span>
+          <span class="reel-wizard-progress-label">Share</span>
+        </li>
+      </ol>
+
+      <noscript>
+        <style>
+          .reel-wizard-step[hidden] { display: block !important; }
+          .reel-wizard-nav { display: none !important; }
+        </style>
+      </noscript>
+
+      <form
+        method="post"
+        enctype="multipart/form-data"
+        class="reel-wizard"
+        data-reel-wizard
+        data-initial-step="{{ wizard_step|default:'select' }}"
+        data-max-bytes="{{ max_video_bytes }}"
+        data-max-caption="{{ max_caption_length }}"
+        data-cancel-url="{% url 'reels:feed' %}"
+        novalidate
+      >
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <ul class="error-list" role="alert">
+            {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+
+        <section class="reel-wizard-step" data-wizard-step="select" aria-label="Select video">
+          <div class="reel-wizard-step-head">
+            <h2>Select a video</h2>
+            <p class="muted">Choose a short video to turn into a reel. It plays on loop in the reel viewer.</p>
+          </div>
+
+          <label class="reel-dropzone" for="{{ form.video.id_for_label }}" data-reel-dropzone>
+            <input
+              type="file"
+              name="{{ form.video.html_name }}"
+              id="{{ form.video.id_for_label }}"
+              accept="video/mp4,video/webm"
+              class="reel-dropzone-input"
+              data-reel-file
+              required
+            >
+            <span class="reel-dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="4"/>
+                <path d="m10 9 5 3-5 3z"/>
+              </svg>
+            </span>
+            <span class="reel-dropzone-title" data-reel-dropzone-title>Drag and drop a video</span>
+            <span class="muted reel-dropzone-sub">MP4 or WebM, up to 25 MB</span>
+            <span class="btn btn--secondary btn--sm reel-dropzone-browse">Select from computer</span>
+          </label>
+          <p class="reel-dropzone-file" data-reel-file-info hidden></p>
+          <p class="field-error" data-reel-file-error role="alert" hidden></p>
+          {% for error in form.video.errors %}
+            <p class="field-error" role="alert" data-server-video-error>{{ error }}</p>
+          {% endfor %}
+          <p class="help-text">Videos are stored as uploaded and must be 25 MB or smaller.</p>
+
+          <div class="reel-wizard-actions">
+            <a class="btn btn--secondary" href="{% url 'reels:feed' %}" data-reel-cancel>Cancel</a>
+            <button type="button" class="btn reel-wizard-nav" data-wizard-next>Next</button>
+          </div>
+        </section>
+
+        <section class="reel-wizard-step" data-wizard-step="preview" aria-label="Preview video">
+          <div class="reel-wizard-step-head">
+            <h2>Preview</h2>
+            <p class="muted">Check how your reel looks before you share it.</p>
+          </div>
+          <div class="reel-wizard-preview-frame">
+            <video class="reel-wizard-preview-video" data-reel-preview-player controls muted loop playsinline preload="metadata" aria-label="Selected reel preview"></video>
+            <p class="muted reel-wizard-preview-empty" data-reel-preview-empty>Select a video to preview it here.</p>
+          </div>
+
+          <div class="reel-wizard-actions">
+            <button type="button" class="btn btn--secondary reel-wizard-nav" data-wizard-back>Back</button>
+            <button type="button" class="btn reel-wizard-nav" data-wizard-next>Next</button>
+          </div>
+        </section>
+
+        <section class="reel-wizard-step" data-wizard-step="details" aria-label="Write a caption">
+          <div class="reel-wizard-step-head">
+            <h2>Details</h2>
+            <p class="muted">Add a caption with #hashtags or @mentions.</p>
+          </div>
+          <div class="form-row">
+            <label for="{{ form.caption.id_for_label }}">{{ form.caption.label }}</label>
+            {{ form.caption }}
+            <div class="reel-caption-meta">
+              <small class="help-text">Optional. You can edit this later.</small>
+              <span class="reel-caption-count" data-caption-count aria-live="polite">{{ form.caption.value|default_if_none:''|length }} / {{ max_caption_length }}</span>
+            </div>
+            {% for error in form.caption.errors %}
+              <p class="field-error" role="alert">{{ error }}</p>
+            {% endfor %}
+          </div>
+
+          <div class="reel-wizard-actions">
+            <button type="button" class="btn btn--secondary reel-wizard-nav" data-wizard-back>Back</button>
+            <button type="button" class="btn reel-wizard-nav" data-wizard-next>Next</button>
+          </div>
+        </section>
+
+        <section class="reel-wizard-step" data-wizard-step="share" aria-label="Share reel">
+          <div class="reel-wizard-step-head">
+            <h2>Share</h2>
+            <p class="muted">Your reel will appear in the public reels feed and on your profile.</p>
+          </div>
+          <div class="reel-share-summary">
+            <div class="reel-share-thumb">
+              <video data-reel-summary-player muted loop playsinline preload="metadata" aria-hidden="true"></video>
+            </div>
+            <div class="reel-share-summary-text">
+              <strong>{{ user.profile.public_name|default:user.username }}</strong>
+              <span class="muted">@{{ user.username }}</span>
+              <p class="reel-share-caption" data-reel-summary-caption>No caption</p>
+            </div>
+          </div>
+
+          <div class="reel-wizard-actions">
+            <button type="button" class="btn btn--secondary reel-wizard-nav" data-wizard-back>Back</button>
+            <a class="btn btn--secondary" href="{% url 'reels:feed' %}" data-reel-cancel>Cancel</a>
+            <button type="submit" class="btn">Share</button>
+          </div>
+        </section>
+      </form>
+    </section>
+  {% endif %}
+
+  <div class="confirm-dialog" data-discard-dialog hidden role="dialog" aria-modal="true" aria-labelledby="discard-dialog-title">
+    <div class="confirm-dialog-backdrop" data-discard-cancel></div>
+    <div class="confirm-dialog-card card" role="document">
+      <span class="confirm-dialog-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/>
+          <path d="M10 11v6M14 11v6"/>
+        </svg>
+      </span>
+      <h2 id="discard-dialog-title">{% if is_edit %}Discard your changes?{% else %}Discard this reel?{% endif %}</h2>
+      <p class="muted">If you leave now, your changes will not be saved.</p>
+      <div class="confirm-dialog-actions">
+        <button type="button" class="btn btn--secondary" data-discard-cancel>Keep editing</button>
+        <button type="button" class="btn btn--danger" data-discard-confirm>Discard</button>
       </div>
-    </form>
-  </section>
+    </div>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/reel-form.js' %}" defer></script>
 {% endblock %}

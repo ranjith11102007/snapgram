@@ -161,10 +161,54 @@ class ReelUploadTests(ReelTestCase):
         self.assertNotContains(response, 'name="image"')
         self.assertContains(response, "MP4 or WebM")
 
+    def test_create_form_renders_multi_step_wizard_and_discard_dialog(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("reels:create"))
+        for needle in (
+            'data-reel-wizard',
+            'data-reel-wizard-progress',
+            'data-wizard-progress-step="select"',
+            'data-wizard-progress-step="preview"',
+            'data-wizard-progress-step="details"',
+            'data-wizard-progress-step="share"',
+            'data-wizard-step="select"',
+            'data-wizard-step="preview"',
+            'data-wizard-step="details"',
+            'data-wizard-step="share"',
+            'data-initial-step="select"',
+            "data-wizard-next",
+            "data-wizard-back",
+            "data-reel-dropzone",
+            "data-reel-preview-player",
+            "data-reel-summary-player",
+            "data-caption-count",
+            "data-discard-dialog",
+            "Discard this reel?",
+            "Keep editing",
+            "js/reel-form.js",
+            'data-reel-cancel',
+        ):
+            self.assertContains(response, needle)
+        self.assertContains(response, "data-reel-file")
+        self.assertContains(response, "required")
+        self.assertContains(response, 'aria-label="Upload steps"')
+
+    def test_invalid_upload_returns_to_select_step(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(
+            reverse("reels:create"), {"caption": "Broken", "video": make_photo_upload()}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-initial-step="select"')
+        self.assertContains(response, "Broken")
+        self.assertEqual(Post.objects.count(), 0)
+
     def test_upload_mp4_with_caption_succeeds(self):
         response = self.upload_reel(caption="  First reel  ")
         reel = Post.objects.get()
-        self.assertRedirects(response, reel.get_absolute_url(), fetch_redirect_response=False)
+        self.assertRedirects(
+            response, reverse("reels:detail", args=[reel.pk]), fetch_redirect_response=False
+        )
         self.assertEqual(reel.author, self.alice)
         self.assertEqual(reel.caption, "First reel")
         self.assertFalse(reel.image)
@@ -179,7 +223,9 @@ class ReelUploadTests(ReelTestCase):
             content=make_webm_bytes(),
         )
         reel = Post.objects.get()
-        self.assertRedirects(response, reel.get_absolute_url(), fetch_redirect_response=False)
+        self.assertRedirects(
+            response, reverse("reels:detail", args=[reel.pk]), fetch_redirect_response=False
+        )
         self.assertEqual(reel.caption, "")
         self.assertTrue(reel.video.name.endswith(".webm"))
         self.assertEqual(reel.video_type, "video/webm")
@@ -296,6 +342,77 @@ class ReelFeedTests(ReelTestCase):
             self.assertContains(response, needle)
         self.assertContains(response, "Go to post")
         self.assertContains(response, "Copy link")
+        for needle in (
+            'class="reel-stage"',
+            'class="reel-comments-panel"',
+            'data-reel-comments-panel',
+            'data-reel-comments-count',
+            'data-reel-comment-list',
+            'data-reel-comments-scroll',
+            'class="reel-comments-empty"',
+            'data-reel-comments-open',
+            'aria-controls="reel-comments-',
+            'data-reel-comments-composer',
+            'class="reel-comments-login"',
+            "to add a comment.",
+        ):
+            self.assertContains(response, needle)
+
+    def test_viewer_partial_returns_reel_card_only(self):
+        reel = self.make_reel(caption="Partial caption")
+        self.client.force_login(self.bob)
+        response = self.client.get(
+            reverse("reels:detail", args=[reel.pk]) + "?viewer=1"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "posts/_reel_card.html")
+        self.assertTemplateNotUsed(response, "base.html")
+        self.assertContains(response, "data-reel-viewer")
+        self.assertContains(response, "Partial caption")
+        self.assertContains(response, f'data-reel-id="{reel.pk}"')
+        self.assertContains(response, "data-reel-comments-panel")
+        self.assertNotContains(response, "<html")
+
+    def test_viewer_renders_comments_oldest_first_with_owner_actions(self):
+        reel = self.make_reel(caption="Comments reel")
+        first = Comment.objects.create(post=reel, author=self.bob, text="First comment")
+        second = Comment.objects.create(post=reel, author=self.alice, text="Second @bob")
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("reels:detail", args=[reel.pk]))
+        html = response.content.decode("utf-8")
+        self.assertLess(html.index("First comment"), html.index("Second @bob"))
+        self.assertContains(
+            response, f'data-reel-comments-count>{2}</span>'
+        )
+        self.assertContains(response, f'data-comment-id="{second.pk}"')
+        self.assertContains(response, "data-comment-edit-toggle")
+        self.assertContains(
+            response,
+            reverse("posts:comment_edit", args=[reel.pk, second.pk]),
+        )
+        self.assertContains(
+            response,
+            reverse("posts:comment_delete", args=[reel.pk, second.pk]),
+        )
+        self.assertContains(response, f'data-comment-id="{first.pk}"')
+        self.assertContains(response, "mention-link")
+        self.assertContains(response, 'class="reel-comment-form comment-form"')
+        self.assertContains(response, "data-comment-form")
+        self.assertContains(response, 'placeholder="Add a comment..."')
+        self.assertContains(
+            response,
+            f'name="next" value="{reverse("reels:detail", args=[reel.pk])}"',
+        )
+
+    def test_anonymous_viewer_shows_login_cta_in_comments_panel(self):
+        reel = self.make_reel(caption="Public comments")
+        Comment.objects.create(post=reel, author=self.alice, text="Visible comment")
+        response = self.client.get(reverse("reels:feed"))
+        self.assertContains(response, "Visible comment")
+        self.assertContains(response, 'class="reel-comments-login"')
+        self.assertContains(response, "to add a comment.")
+        self.assertNotContains(response, "data-comment-form")
+        self.assertNotContains(response, "data-comment-edit-toggle")
 
     def test_specific_reel_viewer_and_neighbor_navigation(self):
         oldest = self.make_reel(caption="Reel one")
@@ -433,6 +550,10 @@ class ReelFeedTests(ReelTestCase):
         self.assertContains(home, 'class="post-image"')
         self.assertNotContains(home, 'class="post-video"')
         self.assertNotContains(home, "data-reel-video")
+        self.assertContains(home, 'data-reel-overlay')
+        self.assertContains(home, 'data-reel-overlay-link')
+        self.assertContains(home, "data-reel-overlay-close")
+        self.assertContains(home, "js/reels.js")
 
     def test_navigation_and_composers_link_to_reels(self):
         self.make_reel(caption="Nav reel")
@@ -508,6 +629,133 @@ class ReelInteractionTests(ReelTestCase):
         self.assertContains(detail, "1 comments")
         self.assertContains(detail, "comment-form")
 
+    def test_ajax_comment_add_edit_delete_returns_json_and_html(self):
+        reel = self.make_reel(caption="Ajax comments")
+        reel_url = reverse("reels:detail", args=[reel.pk])
+        self.client.force_login(self.bob)
+
+        response = self.client.post(
+            reverse("posts:add_comment", args=[reel.pk]),
+            {"text": "Ajax hello", "next": reel_url},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 201)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["comment_count"], 1)
+        self.assertEqual(payload["message"], "Your comment has been posted.")
+        comment_id = payload["comment"]["id"]
+        self.assertIn("Ajax hello", payload["comment"]["html"])
+        self.assertIn(f'data-comment-id="{comment_id}"', payload["comment"]["html"])
+        self.assertIn("data-comment-edit-toggle", payload["comment"]["html"])
+        self.assertIn(f'name="next" value="{reel_url}"', payload["comment"]["html"])
+        self.assertTrue(Comment.objects.filter(pk=comment_id, post=reel, author=self.bob).exists())
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.alice,
+                actor=self.bob,
+                notification_type=Notification.Type.COMMENT,
+                post=reel,
+            ).exists()
+        )
+
+        empty = self.client.post(
+            reverse("posts:add_comment", args=[reel.pk]),
+            {"text": "   "},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(empty.status_code, 400)
+        self.assertFalse(empty.json()["ok"])
+        self.assertIn("empty", empty.json()["error"].lower())
+
+        edited = self.client.post(
+            reverse("posts:comment_edit", args=[reel.pk, comment_id]),
+            {"text": "Ajax edited", "next": reel_url},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(edited.status_code, 200)
+        edit_payload = edited.json()
+        self.assertTrue(edit_payload["ok"])
+        self.assertIn("Ajax edited", edit_payload["comment"]["html"])
+        self.assertEqual(edit_payload["comment_count"], 1)
+        self.assertEqual(Comment.objects.get(pk=comment_id).text, "Ajax edited")
+
+        self.client.force_login(self.alice)
+        forbidden = self.client.post(
+            reverse("posts:comment_edit", args=[reel.pk, comment_id]),
+            {"text": "Hijacked"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertFalse(forbidden.json()["ok"])
+        forbidden_delete = self.client.post(
+            reverse("posts:comment_delete", args=[reel.pk, comment_id]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(forbidden_delete.status_code, 403)
+        self.assertTrue(Comment.objects.filter(pk=comment_id).exists())
+
+        self.client.force_login(self.bob)
+        deleted = self.client.post(
+            reverse("posts:comment_delete", args=[reel.pk, comment_id]),
+            {"next": reel_url},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(deleted.status_code, 200)
+        delete_payload = deleted.json()
+        self.assertTrue(delete_payload["ok"])
+        self.assertEqual(delete_payload["comment_id"], comment_id)
+        self.assertEqual(delete_payload["comment_count"], 0)
+        self.assertFalse(Comment.objects.filter(pk=comment_id).exists())
+
+    def test_comment_forms_honor_safe_next_redirect(self):
+        reel = self.make_reel(caption="Comment redirect")
+        reel_url = reverse("reels:detail", args=[reel.pk])
+        self.client.force_login(self.bob)
+        response = self.client.post(
+            reverse("posts:add_comment", args=[reel.pk]),
+            {"text": "Back to reel", "next": reel_url},
+        )
+        self.assertRedirects(response, reel_url, fetch_redirect_response=False)
+        comment = Comment.objects.get(post=reel, author=self.bob)
+        edited = self.client.post(
+            reverse("posts:comment_edit", args=[reel.pk, comment.pk]),
+            {"text": "Still here", "next": reel_url},
+        )
+        self.assertRedirects(edited, reel_url, fetch_redirect_response=False)
+        unsafe = self.client.post(
+            reverse("posts:comment_edit", args=[reel.pk, comment.pk]),
+            {"text": "Unsafe next", "next": "https://evil.example/steal"},
+        )
+        self.assertRedirects(
+            unsafe, reverse("posts:detail", args=[reel.pk]), fetch_redirect_response=False
+        )
+        deleted = self.client.post(
+            reverse("posts:comment_delete", args=[reel.pk, comment.pk]),
+            {"next": reel_url},
+        )
+        self.assertRedirects(deleted, reel_url, fetch_redirect_response=False)
+
+    def test_toggle_save_returns_json_for_viewer(self):
+        reel = self.make_reel(caption="Ajax save")
+        self.client.force_login(self.bob)
+        response = self.client.post(
+            reverse("posts:toggle_save", args=[reel.pk]),
+            {"next": reverse("reels:detail", args=[reel.pk])},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertTrue(response.json()["saved"])
+        self.assertTrue(SavedPost.objects.filter(user=self.bob, post=reel).exists())
+        second = self.client.post(
+            reverse("posts:toggle_save", args=[reel.pk]),
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertFalse(second.json()["saved"])
+        self.assertFalse(SavedPost.objects.filter(user=self.bob, post=reel).exists())
+
     def test_reel_can_be_saved_and_appears_in_saved_collection(self):
         reel = self.make_reel(caption="Save me")
         self.client.force_login(self.bob)
@@ -556,6 +804,11 @@ class ReelEditDeleteTests(ReelTestCase):
         self.assertContains(form_page, "Current reel")
         self.assertContains(form_page, reel.video.url)
         self.assertNotContains(form_page, 'name="video"')
+        self.assertContains(form_page, "data-reel-edit-form")
+        self.assertContains(form_page, 'data-initial-caption="Before"')
+        self.assertContains(form_page, "Discard your changes?")
+        self.assertContains(form_page, "Keep editing")
+        self.assertContains(form_page, "js/reel-form.js")
 
         response = self.client.post(
             reverse("posts:edit", args=[reel.pk]),
@@ -634,6 +887,7 @@ class ReelRenderIntegrationTests(ReelTestCase):
             self.assertContains(
                 response, f'href="{reverse("reels:detail", args=[reel.pk])}"'
             )
+            self.assertContains(response, "data-reel-overlay-link")
 
         SavedPost.objects.create(user=self.alice, post=reel)
         self.client.force_login(self.alice)
@@ -644,6 +898,7 @@ class ReelRenderIntegrationTests(ReelTestCase):
         self.assertContains(
             saved, f'href="{reverse("reels:detail", args=[reel.pk])}"'
         )
+        self.assertContains(saved, "data-reel-overlay-link")
 
     def test_profile_hover_card_renders_reel_thumb(self):
         reel = self.make_reel(caption="Hover reel")
@@ -655,6 +910,18 @@ class ReelRenderIntegrationTests(ReelTestCase):
         self.assertContains(
             response, f'href="{reverse("reels:detail", args=[reel.pk])}"'
         )
+        self.assertContains(response, "data-reel-overlay-link")
+
+    def test_share_sheet_photo_preview_stays_compact(self):
+        photo = self.make_photo(caption="Share a photo")
+        self.client.force_login(self.bob)
+        sheet = self.client.get(reverse("chat:share"), {"post": photo.pk})
+        self.assertEqual(sheet.status_code, 200)
+        self.assertContains(sheet, "share-post-preview")
+        self.assertContains(sheet, photo.image.url)
+        self.assertNotContains(sheet, "share-post-preview--reel")
+        self.assertNotContains(sheet, "share-reel-frame")
+        self.assertNotContains(sheet, "share-sheet-body--reel")
 
     def test_notification_list_renders_reel_thumbnail(self):
         reel = self.make_reel(caption="Notify reel")
@@ -699,6 +966,18 @@ class ReelRenderIntegrationTests(ReelTestCase):
         self.assertContains(sheet, "share-post-preview-video")
         self.assertContains(sheet, reel.video.url)
         self.assertContains(sheet, "Share reel")
+        for needle in (
+            "share-sheet-content--reel",
+            "share-sheet-body--reel",
+            "share-post-preview--reel",
+            "share-reel-frame",
+            "share-reel-badge",
+            "muted",
+            "loop",
+            "playsinline",
+            "autoplay",
+        ):
+            self.assertContains(sheet, needle)
 
         thread = self.client.get(reverse("chat:thread", args=[conversation.pk]))
         self.assertEqual(thread.status_code, 200)
