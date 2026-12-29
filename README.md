@@ -2,84 +2,66 @@
 
 Photo-centric social media platform — CodeAlpha Full Stack Development, Task 2.
 
-**Current status: Phase 7 — Deployment-ready.** Registration, login/logout, password reset, public profiles, validated avatar uploads, photo posts, the public paginated home feed, follows, likes, comments, case-insensitive user search, and in-app notifications are implemented. Free-tier Render deployment configuration is provided below; no deployment has been executed. All tooling and libraries are free and open-source; no paid APIs or external notification services are used.
+- **Live app:** https://snapgram-r7u4.onrender.com/welcome/
+- **Source code:** https://github.com/ranjith11102007/snapgram
+
+**Current status: Deployed on Render.** Registration, login/logout, password reset, public profiles, validated avatar uploads, photo posts, vertical reels, 24-hour stories, the public paginated home feed, follows, likes, comments, saves, case-insensitive user search, direct messages, in-app notifications, content reports, and admin moderation are implemented. The live app uses a free Render web service with an external PostgreSQL database and S3-compatible media storage. All tooling and libraries are free and open-source; no paid APIs or external notification services are used.
 
 ## Tech stack
 
 - **Frontend:** HTML5, CSS3, vanilla JavaScript (no build step)
 - **Backend:** Python 3.12 + Django 5.2 LTS
-- **Database:** PostgreSQL (local, self-hosted in development)
+- **Database:** PostgreSQL (external managed PostgreSQL in production; optional local PostgreSQL for development)
+- **Media storage:** S3-compatible object storage in production (optional local filesystem in development)
+- **Hosting:** Render (free web service)
 - **Version control:** Git + GitHub
 
 > Compatibility note: Django 5.2 LTS supports Python 3.10–3.13. Use Python **3.12**, not Python 3.14.
 
-## Local setup (Windows / PowerShell)
+## Live app
 
-### 1. Create a Python 3.12 virtual environment
+Open **https://snapgram-r7u4.onrender.com/welcome/** and create an account or log in.
 
-If Python 3.12 is not installed, install it for free with `uv` (`uv python install 3.12`) or from python.org.
+> Render free services sleep after inactivity, so the first request may take up to a minute to wake the app.
+
+From the live app you can:
+
+- Browse the public home feed and discover people
+- Create, edit, delete, like, comment on, and save photo posts
+- Upload and watch vertical reels with in-place slide navigation
+- Post 24-hour photo and video stories
+- Follow other users and receive in-app notifications
+- Send direct messages and share posts in chat
+- Report content and use the staff-only moderation tools at `/django-admin/`
+
+## Local development (optional)
+
+Running locally is not required to use SNAPGRAM. For contributors who want a local environment:
 
 ```powershell
 & (uv python find 3.12) -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python -m pip install -r requirements-dev.txt   # optional: local PostgreSQL helper
-```
-
-### 2. Create your local `.env`
-
-```powershell
 Copy-Item .env.example .env
-python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
 ```
 
-Paste the generated key into `SECRET_KEY` in `.env`. Never commit `.env`.
-
-### 3. Start a free local PostgreSQL server
-
-**Option A — no admin rights, no cloud account (`pgserver`, bundled PostgreSQL 16):**
+Set `SECRET_KEY` and the PostgreSQL `DB_*` values in `.env` (or provide `DATABASE_URL`), then run:
 
 ```powershell
-python -c "import pgserver; from pathlib import Path; s = pgserver.get_server(Path('.pgdata').resolve(), cleanup_mode=None); print(s.get_uri())"
-```
-
-The command prints a URI such as `postgresql://postgres:@127.0.0.1:51278/postgres`. Note the port. The server keeps running in the background and its data lives in the gitignored `.pgdata/` directory.
-
-The `pgserver` wheel omits PostgreSQL's timezone files; copy the free `tzdata` zoneinfo files once so Django's `TIME_ZONE = "UTC"` works:
-
-```powershell
-Copy-Item -LiteralPath .venv\Lib\site-packages\tzdata\zoneinfo -Destination .venv\Lib\site-packages\pgserver\pginstall\share\postgresql\timezone -Recurse -Force
-```
-
-Create the local `snapgram` role and database using the bundled `psql` (replace `<PORT>` with the printed port):
-
-```powershell
-& .venv\Lib\site-packages\pgserver\pginstall\bin\psql.exe -h 127.0.0.1 -p <PORT> -U postgres -d postgres -c "CREATE ROLE snapgram LOGIN CREATEDB PASSWORD 'snapgram_dev_local';" -c "CREATE DATABASE snapgram OWNER snapgram;"
-```
-
-Set `DB_PORT=<PORT>` in `.env` to match.
-
-**Option B — existing local PostgreSQL installation:** create a `snapgram` database and user, then set `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` in `.env`.
-
-### 4. Run Django
-
-```powershell
-python manage.py check
 python manage.py migrate
 python manage.py runserver
 ```
 
-Other useful commands:
+Useful checks:
 
 ```powershell
 python manage.py test
 python manage.py check --settings=config.settings.production --deploy
 ```
 
-Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confirms the app and PostgreSQL connection are working. The Django admin is available at `/django-admin/` once a superuser is created (no accounts or demo data are pre-created), with SNAPGRAM models, user/group management, and a staff-only Reports section with CSV exports.
+`GET /health/` returns `{"status": "ok"}` when the app and database are working.
 
-## Phase 1 features (local inspection)
+## Accounts and profiles
 
 | Page | URL | Access |
 | --- | --- | --- |
@@ -94,9 +76,9 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 - Passwords are hashed with Django's default PBKDF2 hasher and validated with Django's built-in validators.
 - Every new user automatically gets a `Profile` via a `post_save` signal.
 - Profile photos accept JPEG, PNG, or WebP up to 5 MB; content is verified with Pillow, EXIF metadata stripped, and the image center-cropped to a 512×512 WebP stored under `media/avatars/` with a UUID filename.
-- Automated tests create a temporary PostgreSQL test database (`test_snapgram`), so the local `snapgram` role needs `CREATEDB` (included in the setup command above). Test uploads go to a temporary directory and are cleaned up.
+- Automated tests create a temporary PostgreSQL test database (`test_snapgram`), so a local PostgreSQL role used for tests needs `CREATEDB`. Test uploads go to a temporary directory and are cleaned up.
 
-## Phase 2 features (local inspection)
+## Photo posts
 
 | Page | URL | Access |
 | --- | --- | --- |
@@ -129,7 +111,7 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 - Reel authors can edit the caption (keeping the uploaded video) or delete the reel; deleting removes the stored video after the transaction commits. Closing, cancelling, or navigating away from the create wizard (or editing a reel caption) with unsaved changes prompts with a "Discard this reel?" confirmation dialog (and a `beforeunload` guard); moving between wizard steps does not prompt.
 - Feed photos keep their natural aspect ratio so wide and tall images display fully instead of being cropped.
 
-## Phase 3 features (local inspection)
+## Home feed and profiles
 
 | Page | URL | Access |
 | --- | --- | --- |
@@ -141,7 +123,7 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 - Successful login and registration redirect to `/`; the header brand and "Home" link point to `/`.
 - All profiles and posts remain public in v1.
 
-## Phase 4 features (local inspection)
+## Follows
 
 | Page | URL | Access |
 | --- | --- | --- |
@@ -149,7 +131,7 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 | Followers list | `/u/<username>/followers/` | Public, paginated |
 | Following list | `/u/<username>/following/` | Public, paginated |
 
-## Phase 5 features (local inspection)
+## Likes and comments
 
 | Action | URL | Access |
 | --- | --- | --- |
@@ -160,7 +142,7 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 - Likes are idempotent and unique per `(user, post)`; users can like their own posts (no self-notification is created).
 - Comments accept 1–1000 characters, show newest first, and can only be edited or deleted by their author.
 
-## Phase 6 features (local inspection)
+## Discovery and notifications
 
 | Page / action | URL | Access |
 | --- | --- | --- |
@@ -178,20 +160,24 @@ Visit `http://127.0.0.1:8000/health/` - a `{"status": "ok"}` JSON response confi
 ```text
 config/settings/{base,dev,production}.py   Django settings (split by environment)
 config/{urls,wsgi,asgi}.py                 Root URLConf and server entry points
-apps/{core,accounts,posts,social,notifications}/   Domain applications
-templates/base.html                        Shared HTML shell (original SNAPGRAM branding)
-templates/accounts/, templates/registration/ Account and auth page templates
-templates/posts/                           Post card, detail, form, and delete templates
-static/css/base.css                        Original responsive stylesheet
+apps/{core,accounts,posts,social,notifications,stories,chat}/   Domain applications
+templates/base.html                        Shared HTML shell and SNAPGRAM branding
+templates/{accounts,registration,posts,social,stories,chat,notifications,core}/   Page templates
+static/css/{base,reels}.css                Responsive application and reel styles
+static/js/                                 Progressive-enhancement scripts (reels, forms, chat, stories)
 media/                                     Local development uploads (gitignored)
+render.yaml                                Render Blueprint configuration
+build.sh                                   Render build and migration script
 .env.example                               Safe environment-variable template
 requirements.txt                           Runtime dependencies (pinned)
-requirements-dev.txt                       Development-only local PostgreSQL helper
+requirements-dev.txt                       Optional local PostgreSQL helper
 ```
 
-## Phase 7: Render deployment (free tier)
+## Deployment on Render (free tier)
 
-`render.yaml` sets `PYTHON_VERSION=3.12.13` and `.python-version` pins **3.12.13** (Render ignores `runtime.txt`). Production settings live in `config/settings/production.py`; `wsgi.py`/`asgi.py` default to production so the app fails closed if `DJANGO_SETTINGS_MODULE` is unset. A custom system check (`config/checks.py`, enabled only under production settings) fails fast when `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECRET_KEY`, persistent `STORAGE_BACKEND`, or SMTP `EMAIL_BACKEND` are misconfigured. `build.sh` runs `python manage.py check --settings=config.settings.production --deploy` as a pre-deploy gate; the only expected warnings are `security.W005`/`security.W021` for HSTS subdomains/preload, which are intentionally off on shared domains.
+**Live deployment:** https://snapgram-r7u4.onrender.com/welcome/
+
+The repository is deployed on Render's free web service tier using the configuration below. `render.yaml` sets `PYTHON_VERSION=3.12.13` and `.python-version` pins **3.12.13** (Render ignores `runtime.txt`). Production settings live in `config/settings/production.py`; `wsgi.py`/`asgi.py` default to production so the app fails closed if `DJANGO_SETTINGS_MODULE` is unset. A custom system check (`config/checks.py`, enabled only under production settings) fails fast when `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECRET_KEY`, persistent `STORAGE_BACKEND`, or SMTP `EMAIL_BACKEND` are misconfigured. `build.sh` runs `python manage.py check --settings=config.settings.production --deploy` as a pre-deploy gate; the only expected warnings are `security.W005`/`security.W021` for HSTS subdomains/preload, which are intentionally off on shared domains.
 
 **Build command:**
 ```bash
@@ -219,6 +205,6 @@ gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4 --
 
 ## Roadmap
 
-See the approved `PROJECT_PLAN.md` for the full architecture, schema, security requirements, deployment plan, and Phase 0–7 roadmap. All v1 profiles are public; private accounts and follow requests are future enhancements.
+All v1 profiles are public; private accounts and follow requests are future enhancements.
 
 No paid services are connected. Brute-force/rate-limit protection for login and registration is recommended before high-traffic public launch.
