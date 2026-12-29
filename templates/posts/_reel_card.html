@@ -2,25 +2,30 @@
 {% url 'accounts:profile_detail' username=reel.author.username as author_url %}
 <noscript>
   <style>
-    @media (max-width: 900px) {
-      .reels-viewer {
-        grid-template-areas: "nav stage" "comments comments";
-        row-gap: 14px;
-      }
-      .reel-comments-panel {
-        position: static;
-        visibility: visible;
-        transform: none;
-        width: 100%;
-        height: auto;
-        max-height: none;
-        border-radius: 18px;
-        box-shadow: var(--shadow-sm);
-      }
-      .reel-comments-scroll { max-height: 320px; }
-      .reel-comments-close,
-      .reel-comments-backdrop { display: none !important; }
+    .reels-viewer {
+      grid-template-columns: 44px auto;
+      grid-template-areas: "nav stage" "comments comments";
+      column-gap: 16px;
+      row-gap: 14px;
     }
+    .reel-stage {
+      margin: 0 auto;
+    }
+    .reel-comments-panel {
+      position: static;
+      visibility: visible;
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+      width: 100%;
+      height: auto;
+      max-height: none;
+      border-radius: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .reel-comments-scroll { max-height: 320px; }
+    .reel-comments-close,
+    .reel-comments-backdrop { display: none !important; }
   </style>
 </noscript>
 <article class="reels-viewer" data-reel-viewer data-reel-id="{{ reel.pk }}" aria-label="Reel by {{ reel.author.username }}" tabindex="-1">
@@ -134,6 +139,7 @@
           data-reel-comments-open
           data-no-loader
           aria-controls="reel-comments-{{ reel.pk }}"
+          aria-expanded="false"
           aria-label="Comments ({{ reel.comment_count|default:0 }})"
           title="Comments"
         >

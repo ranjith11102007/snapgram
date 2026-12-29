@@ -352,9 +352,12 @@ class ReelFeedTests(ReelTestCase):
             'class="reel-comments-empty"',
             'data-reel-comments-open',
             'aria-controls="reel-comments-',
+            'aria-expanded="false"',
             'data-reel-comments-composer',
             'class="reel-comments-login"',
             "to add a comment.",
+            "<noscript>",
+            "visibility: visible;",
         ):
             self.assertContains(response, needle)
 

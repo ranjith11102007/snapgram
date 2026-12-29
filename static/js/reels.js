@@ -480,14 +480,42 @@
     }
   }
 
-  function closeMobileComments(root) {
+  function setCommentsOpen(root, open, restoreFocus) {
     if (!root) {
       return;
     }
-    root.classList.remove("is-comments-open");
+    root.classList.toggle("is-comments-open", open);
     var overlayRoot = root.closest("[data-reel-overlay]");
     if (overlayRoot) {
-      overlayRoot.classList.remove("is-comments-open");
+      overlayRoot.classList.toggle("is-comments-open", open);
+    }
+    var trigger = root.querySelector("[data-reel-comments-open]");
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+      if (!open && restoreFocus) {
+        try {
+          trigger.focus({ preventScroll: true });
+        } catch (error) {
+          trigger.focus();
+        }
+      }
+    }
+  }
+
+  function closeComments(root, restoreFocus) {
+    setCommentsOpen(root, false, restoreFocus);
+  }
+
+  function openComments(root) {
+    setCommentsOpen(root, true, false);
+    var input = root.querySelector(".reel-comment-input");
+    if (input) {
+      input.focus();
+    } else {
+      var scroller = root.querySelector("[data-reel-comments-scroll]");
+      if (scroller) {
+        scroller.scrollTop = scroller.scrollHeight;
+      }
     }
   }
 
@@ -692,7 +720,7 @@
     var commentsClose = target.closest("[data-reel-comments-close]");
     if (commentsClose) {
       event.preventDefault();
-      closeMobileComments(viewerRootFor(commentsClose));
+      closeComments(viewerRootFor(commentsClose), true);
       return;
     }
 
@@ -710,7 +738,7 @@
       return;
     }
 
-    // Open comments (sheet on smaller screens, focus composer on desktop).
+    // Comment button toggles the comments panel / sheet.
     var commentsOpen = target.closest("[data-reel-comments-open]");
     if (commentsOpen) {
       event.preventDefault();
@@ -718,21 +746,10 @@
       if (!root) {
         return;
       }
-      if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
-        root.classList.add("is-comments-open");
-        var overlayRoot = root.closest("[data-reel-overlay]");
-        if (overlayRoot) {
-          overlayRoot.classList.add("is-comments-open");
-        }
-      }
-      var input = root.querySelector(".reel-comment-input");
-      if (input) {
-        input.focus();
+      if (root.classList.contains("is-comments-open")) {
+        closeComments(root, false);
       } else {
-        var scroller = root.querySelector("[data-reel-comments-scroll]");
-        if (scroller) {
-          scroller.scrollTop = scroller.scrollHeight;
-        }
+        openComments(root);
       }
       return;
     }
@@ -875,7 +892,7 @@
     if (overlayOpen) {
       if (event.key === "Escape") {
         if (overlayViewer && overlayViewer.root.classList.contains("is-comments-open")) {
-          closeMobileComments(overlayViewer.root);
+          closeComments(overlayViewer.root, true);
         } else {
           closeOverlay(true);
         }
@@ -895,7 +912,7 @@
       return;
     }
     if (event.key === "Escape" && pageViewer.root.classList.contains("is-comments-open")) {
-      closeMobileComments(pageViewer.root);
+      closeComments(pageViewer.root, true);
       return;
     }
     if (isTypingTarget(event.target)) {
