@@ -589,6 +589,83 @@ class ReelFeedTests(ReelTestCase):
 
         self.assertEqual(count_queries(1), count_queries(3))
 
+    def test_viewer_stage_places_info_and_actions_beside_player(self):
+        reel = self.make_reel(caption="Structured reel")
+        response = self.client.get(reverse("reels:detail", args=[reel.pk]))
+        html = response.content.decode("utf-8")
+        stage_start = html.index('class="reel-stage"')
+        info = html.index('class="reel-info"', stage_start)
+        player = html.index('class="reel-player"', stage_start)
+        rail = html.index('class="reel-rail"', stage_start)
+        nav = html.index('class="reels-nav"', stage_start)
+        comments = html.index('class="reel-comments-panel"', stage_start)
+        self.assertLess(stage_start, info)
+        self.assertLess(info, player)
+        self.assertLess(player, rail)
+        self.assertLess(rail, nav)
+        self.assertLess(nav, comments)
+        # Info and the action rail are siblings of the player, not children.
+        self.assertNotIn('class="reel-info"', html[player:rail])
+        self.assertNotIn('class="reel-rail"', html[player:rail])
+        self.assertContains(response, "page-reels page-reels--viewer")
+        self.assertContains(response, "data-reel-stage")
+
+
+class ReelCreateChooserTests(ReelTestCase):
+    def test_create_chooser_requires_login_and_offers_post_or_reel(self):
+        url = reverse("core:create_choice")
+        anonymous = self.client.get(url)
+        self.assertRedirects(
+            anonymous,
+            f"{reverse('accounts:login')}?next={url}",
+            fetch_redirect_response=False,
+        )
+        self.client.force_login(self.bob)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "core/create_choice.html")
+        self.assertContains(response, f'href="{reverse("posts:create")}"')
+        self.assertContains(response, f'href="{reverse("reels:create")}"')
+        self.assertContains(response, 'class="create-choice"', count=4)
+        self.assertContains(response, ">Post<")
+        self.assertContains(response, ">Reel<")
+
+    def test_authenticated_shells_expose_chooser_triggers_and_dialog(self):
+        self.client.force_login(self.bob)
+        fallback = reverse("core:create_choice")
+        home = self.client.get(reverse("core:home"))
+        self.assertContains(home, f'href="{fallback}"', count=3)
+        self.assertContains(home, "data-create-chooser-open", count=3)
+        self.assertContains(
+            home,
+            f'<a class="btn sidebar-cta" href="{fallback}" data-create-chooser-open',
+        )
+        self.assertContains(
+            home,
+            f'<a href="{fallback}" class="mobile-tab mobile-tab--create" data-create-chooser-open',
+        )
+        self.assertContains(
+            home,
+            f'<a class="composer-prompt" href="{fallback}" data-create-chooser-open',
+        )
+        self.assertContains(home, 'id="create-chooser-dialog"')
+        self.assertContains(home, 'class="create-chooser"', count=1)
+        self.assertContains(home, 'class="create-choice"', count=2)
+        self.assertContains(home, "js/create-chooser.js")
+        # Explicit post/reel buttons stay direct.
+        self.assertContains(home, f'href="{reverse("posts:create")}">New post</a>')
+        self.assertContains(home, f'href="{reverse("reels:create")}">Add reel</a>')
+
+        reels_page = self.client.get(reverse("reels:feed"))
+        self.assertContains(reels_page, f'href="{fallback}"', count=2)
+        self.assertContains(reels_page, 'class="create-choice"', count=2)
+
+    def test_anonymous_shell_omits_create_chooser_trigger_and_dialog(self):
+        response = self.client.get(reverse("core:landing"))
+        self.assertNotContains(response, "data-create-chooser-open")
+        self.assertNotContains(response, 'class="create-chooser"')
+        self.assertNotContains(response, 'id="create-chooser-dialog"')
+
 
 class ReelInteractionTests(ReelTestCase):
     def test_reel_can_be_liked_unliked_and_notifies_owner(self):

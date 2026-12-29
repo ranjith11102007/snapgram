@@ -3,12 +3,14 @@
 <noscript>
   <style>
     .reels-viewer {
-      grid-template-columns: 44px auto;
-      grid-template-areas: "nav stage" "comments comments";
-      column-gap: 16px;
-      row-gap: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
     }
     .reel-stage {
+      width: 100%;
       margin: 0 auto;
     }
     .reel-comments-panel {
@@ -29,7 +31,46 @@
   </style>
 </noscript>
 <article class="reels-viewer" data-reel-viewer data-reel-id="{{ reel.pk }}" aria-label="Reel by {{ reel.author.username }}" tabindex="-1">
-  <div class="reel-stage">
+  <div class="reel-stage" data-reel-stage>
+    <div class="reel-info" aria-label="Reel details">
+      <div class="reel-info-author">
+        <a class="reel-avatar-link" href="{{ author_url }}" aria-label="Profile of {{ reel.author.username }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">
+          {% if reel.author.profile.avatar %}
+            <img
+              class="avatar reel-avatar"
+              src="{{ reel.author.profile.avatar.url }}"
+              alt="Profile photo of {{ reel.author.username }}"
+              width="40"
+              height="40"
+            >
+          {% else %}
+            <span class="avatar reel-avatar avatar--placeholder" aria-hidden="true">{{ reel.author.profile.initials }}</span>
+          {% endif %}
+        </a>
+        <div class="reel-info-text">
+          <a class="reel-info-name" href="{{ author_url }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">
+            {{ reel.author.profile.public_name }}
+          </a>
+          <span class="reel-info-handle-row">
+            <a class="reel-info-handle" href="{{ author_url }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">@{{ reel.author.username }}</a>
+            {% if user.is_authenticated and not is_reel_owner %}
+              <button
+                type="button"
+                class="reel-follow-button follow-button"
+                data-action="{% if following_author %}unfollow{% else %}follow{% endif %}"
+                data-user="{{ reel.author.username }}"
+                data-follow-url="{% url 'social:toggle_follow' username=reel.author.username %}"
+              >{% if following_author %}Unfollow{% else %}Follow{% endif %}</button>
+            {% endif %}
+          </span>
+        </div>
+      </div>
+      {% if reel.caption %}
+        <p class="reel-caption">{{ reel.caption|mentionize }}</p>
+      {% endif %}
+      <time class="reel-time" datetime="{{ reel.created_at|date:'c' }}">{{ reel.created_at|date:"M j, Y, g:i a" }}</time>
+    </div>
+
     <div class="reel-player" data-reel-player>
       <video
         class="reel-stage-video"
@@ -59,45 +100,6 @@
           <path d="m16 9.5 5 5M21 9.5l-5 5"/>
         </svg>
       </button>
-
-      <div class="reel-info" aria-label="Reel details">
-        <div class="reel-info-author">
-          <a class="reel-avatar-link" href="{{ author_url }}" aria-label="Profile of {{ reel.author.username }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">
-            {% if reel.author.profile.avatar %}
-              <img
-                class="avatar reel-avatar"
-                src="{{ reel.author.profile.avatar.url }}"
-                alt="Profile photo of {{ reel.author.username }}"
-                width="40"
-                height="40"
-              >
-            {% else %}
-              <span class="avatar reel-avatar avatar--placeholder" aria-hidden="true">{{ reel.author.profile.initials }}</span>
-            {% endif %}
-          </a>
-          <div class="reel-info-text">
-            <a class="reel-info-name" href="{{ author_url }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">
-              {{ reel.author.profile.public_name }}
-            </a>
-            <span class="reel-info-handle-row">
-              <a class="reel-info-handle" href="{{ author_url }}" data-profile-card="{{ reel.author.username }}" data-profile-card-url="{% url 'social:profile_card' username=reel.author.username %}">@{{ reel.author.username }}</a>
-              {% if user.is_authenticated and not is_reel_owner %}
-                <button
-                  type="button"
-                  class="reel-follow-button follow-button"
-                  data-action="{% if following_author %}unfollow{% else %}follow{% endif %}"
-                  data-user="{{ reel.author.username }}"
-                  data-follow-url="{% url 'social:toggle_follow' username=reel.author.username %}"
-                >{% if following_author %}Unfollow{% else %}Follow{% endif %}</button>
-              {% endif %}
-            </span>
-          </div>
-        </div>
-        {% if reel.caption %}
-          <p class="reel-caption">{{ reel.caption|mentionize }}</p>
-        {% endif %}
-        <time class="reel-time" datetime="{{ reel.created_at|date:'c' }}">{{ reel.created_at|date:"M j, Y, g:i a" }}</time>
-      </div>
     </div>
 
     <aside class="reel-rail" aria-label="Reel actions">
@@ -232,6 +234,27 @@
         </details>
       </div>
     </aside>
+
+    <nav class="reels-nav" aria-label="Reel navigation">
+      {% if newer_reel %}
+        <a class="reels-nav-btn" href="{% url 'reels:detail' pk=newer_reel.pk %}" data-reel-nav="newer" aria-label="Newer reel" title="Newer reel (Up arrow)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+        </a>
+      {% else %}
+        <span class="reels-nav-btn is-disabled" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
+        </span>
+      {% endif %}
+      {% if older_reel %}
+        <a class="reels-nav-btn" href="{% url 'reels:detail' pk=older_reel.pk %}" data-reel-nav="older" aria-label="Older reel" title="Older reel (Down arrow)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </a>
+      {% else %}
+        <span class="reels-nav-btn is-disabled" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      {% endif %}
+    </nav>
   </div>
 
   <aside class="reel-comments-panel" id="reel-comments-{{ reel.pk }}" data-reel-comments-panel aria-label="Comments">
@@ -273,25 +296,4 @@
   </aside>
 
   <div class="reel-comments-backdrop" data-reel-comments-close aria-hidden="true"></div>
-
-  <nav class="reels-nav" aria-label="Reel navigation">
-    {% if newer_reel %}
-      <a class="reels-nav-btn" href="{% url 'reels:detail' pk=newer_reel.pk %}" data-reel-nav="newer" aria-label="Newer reel" title="Newer reel (Up arrow)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
-      </a>
-    {% else %}
-      <span class="reels-nav-btn is-disabled" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>
-      </span>
-    {% endif %}
-    {% if older_reel %}
-      <a class="reels-nav-btn" href="{% url 'reels:detail' pk=older_reel.pk %}" data-reel-nav="older" aria-label="Older reel" title="Older reel (Down arrow)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      </a>
-    {% else %}
-      <span class="reels-nav-btn is-disabled" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-      </span>
-    {% endif %}
-  </nav>
 </article>

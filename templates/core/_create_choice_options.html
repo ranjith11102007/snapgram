@@ -1,0 +1,27 @@
+<div class="create-chooser-options">
+  <a class="create-choice" href="{% url 'posts:create' %}">
+    <span class="create-choice-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="5" width="18" height="14" rx="3"/>
+        <circle cx="8.5" cy="10" r="1.5"/>
+        <path d="m21 16-5-5-9 9"/>
+      </svg>
+    </span>
+    <span class="create-choice-text">
+      <strong>Post</strong>
+      <small>Share a photo with a caption</small>
+    </span>
+  </a>
+  <a class="create-choice" href="{% url 'reels:create' %}">
+    <span class="create-choice-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="16" rx="4"/>
+        <path d="m10 9 5 3-5 3z"/>
+      </svg>
+    </span>
+    <span class="create-choice-text">
+      <strong>Reel</strong>
+      <small>Upload a short vertical video</small>
+    </span>
+  </a>
+</div>

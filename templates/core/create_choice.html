@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block body_class %}page-form page-create-choice{% endblock %}
+
+{% block title %}Create &middot; SNAPGRAM{% endblock %}
+
+{% block content %}
+  <section class="form-card card create-choice-card" aria-labelledby="create-choice-title">
+    <p class="eyebrow">New upload</p>
+    <h1 id="create-choice-title">What do you want to create?</h1>
+    <p class="muted">Choose a photo post or a short reel.</p>
+    {% include "core/_create_choice_options.html" %}
+  </section>
+{% endblock %}

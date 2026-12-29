@@ -54,6 +54,7 @@
     }
 
     var player = viewer.querySelector("[data-reel-player]") || video.parentElement;
+    var stage = viewer.querySelector("[data-reel-stage]") || player;
     var toggleButton = viewer.querySelector("[data-reel-toggle]");
     var muteButton = viewer.querySelector("[data-reel-mute]");
     var userPaused = false;
@@ -61,9 +62,29 @@
     var observer = null;
     var listeners = [];
 
-    function bind(target, type, handler, capture) {
-      target.addEventListener(type, handler, capture);
-      listeners.push({ target: target, type: type, handler: handler, capture: capture });
+    var NAV_COOLDOWN = 650;
+    var WHEEL_WINDOW = 180;
+    var WHEEL_THRESHOLD = 50;
+    var DOUBLE_TAP_WINDOW = 320;
+    var DOUBLE_TAP_DISTANCE = 48;
+    var TAP_SLOP = 10;
+    var lastNavAt = -Infinity;
+    var wheelAccum = 0;
+    var wheelLastAt = 0;
+    var touchState = null;
+    var lastTap = null;
+    var singleTapTimer = null;
+    var suppressVideoClickUntil = 0;
+
+    function timeNow() {
+      return window.performance && typeof window.performance.now === "function"
+        ? window.performance.now()
+        : Date.now();
+    }
+
+    function bind(target, type, handler, options) {
+      target.addEventListener(type, handler, options);
+      listeners.push({ target: target, type: type, handler: handler, options: options });
     }
 
     function updatePlayUI() {
@@ -133,7 +154,356 @@
       }
     }
 
+    // ----------------------------------------------------------------------
+    // Swipe navigation (touch, two-finger trackpad/wheel) and mobile
+    // double-tap to like (never unlike).
+    // ----------------------------------------------------------------------
+
+    function commentsAreOpen() {
+      return viewer.classList.contains("is-comments-open");
+    }
+
+    function menuIsOpen() {
+      return Boolean(viewer.querySelector("details[open]"));
+    }
+
+    function navLinkFor(direction) {
+      return viewer.querySelector('a[data-reel-nav="' + direction + '"]');
+    }
+
+    function gesturesBlocked() {
+      return commentsAreOpen() || menuIsOpen();
+    }
+
+    function tryNavigate(direction) {
+      if (!direction || gesturesBlocked()) {
+        return false;
+      }
+      var link = navLinkFor(direction);
+      if (!link) {
+        return false;
+      }
+      var current = timeNow();
+      if (current - lastNavAt < NAV_COOLDOWN) {
+        return false;
+      }
+      lastNavAt = current;
+      navigate(direction, link.href);
+      return true;
+    }
+
+    function handleWheel(event) {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      if (gesturesBlocked() || isTypingTarget(event.target)) {
+        return;
+      }
+      var dx = event.deltaX || 0;
+      var dy = event.deltaY || 0;
+      if (event.deltaMode === 1) {
+        dx *= 16;
+        dy *= 16;
+      } else if (event.deltaMode === 2) {
+        dx *= window.innerHeight || 800;
+        dy *= window.innerHeight || 800;
+      }
+      if (Math.abs(dy) < 1) {
+        return;
+      }
+      // Ignore horizontal swipes / pinch-like diagonal gestures.
+      if (Math.abs(dx) > Math.abs(dy) * 0.85) {
+        return;
+      }
+      var current = timeNow();
+      if (current - wheelLastAt > WHEEL_WINDOW) {
+        wheelAccum = 0;
+      }
+      if ((wheelAccum > 0 && dy < 0) || (wheelAccum < 0 && dy > 0)) {
+        wheelAccum = 0;
+      }
+      wheelAccum += dy;
+      wheelLastAt = current;
+      if (Math.abs(wheelAccum) < WHEEL_THRESHOLD) {
+        return;
+      }
+      // Wheel/scroll down (positive deltaY) moves to the older reel;
+      // scrolling up moves to the newer reel.
+      var direction = wheelAccum > 0 ? "older" : "newer";
+      var link = navLinkFor(direction);
+      if (!link) {
+        wheelAccum = 0;
+        return;
+      }
+      event.preventDefault();
+      wheelAccum = 0;
+      if (gesturesBlocked()) {
+        return;
+      }
+      if (current - lastNavAt < NAV_COOLDOWN) {
+        return;
+      }
+      lastNavAt = current;
+      navigate(direction, link.href);
+    }
+
+    function isInteractiveTarget(target) {
+      return Boolean(
+        target &&
+          target.closest &&
+          target.closest("button, a, summary, input, textarea, select, label, [role='button']")
+      );
+    }
+
+    function touchCentroid(touches) {
+      var x = 0;
+      var y = 0;
+      for (var i = 0; i < touches.length; i += 1) {
+        x += touches[i].clientX;
+        y += touches[i].clientY;
+      }
+      return { x: x / touches.length, y: y / touches.length };
+    }
+
+    function clearSingleTapTimer() {
+      if (singleTapTimer) {
+        window.clearTimeout(singleTapTimer);
+        singleTapTimer = null;
+      }
+    }
+
+    function resetSwipeVisual() {
+      if (!stage) {
+        return;
+      }
+      stage.classList.remove("is-reel-dragging");
+      stage.style.removeProperty("--reel-swipe-y");
+    }
+
+    function showReelHeart(x, y) {
+      if (!player) {
+        return;
+      }
+      player.querySelectorAll(".post-heart-burst").forEach(function (node) {
+        node.remove();
+      });
+      var heart = document.createElement("span");
+      heart.className = "post-heart-burst";
+      heart.setAttribute("aria-hidden", "true");
+      heart.innerHTML =
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+      if (typeof x === "number" && typeof y === "number") {
+        var rect = player.getBoundingClientRect();
+        heart.style.left = Math.round(x - rect.left) + "px";
+        heart.style.top = Math.round(y - rect.top) + "px";
+      }
+      player.appendChild(heart);
+      window.setTimeout(function () {
+        heart.remove();
+      }, 900);
+    }
+
+    function likeReelFromDoubleTap() {
+      var button = viewer.querySelector(".like-button[data-post-id]");
+      if (!button || button.disabled) {
+        return;
+      }
+      // Double-tap only ever likes; it never removes an existing like.
+      if (button.getAttribute("data-action") === "unlike") {
+        return;
+      }
+      button.click();
+    }
+
+    function handleReelTap(x, y) {
+      var mobile =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 760px)").matches;
+      if (!mobile) {
+        toggleFromUser();
+        return;
+      }
+      var current = Date.now();
+      if (
+        lastTap &&
+        current - lastTap.time <= DOUBLE_TAP_WINDOW &&
+        Math.hypot(x - lastTap.x, y - lastTap.y) <= DOUBLE_TAP_DISTANCE
+      ) {
+        clearSingleTapTimer();
+        lastTap = null;
+        showReelHeart(x, y);
+        likeReelFromDoubleTap();
+        return;
+      }
+      lastTap = { x: x, y: y, time: current };
+      clearSingleTapTimer();
+      singleTapTimer = window.setTimeout(function () {
+        singleTapTimer = null;
+        lastTap = null;
+        toggleFromUser();
+      }, DOUBLE_TAP_WINDOW);
+    }
+
+    function handleTouchStart(event) {
+      if (event.touches.length === 0) {
+        return;
+      }
+      if (isInteractiveTarget(event.target)) {
+        touchState = null;
+        return;
+      }
+      suppressVideoClickUntil = timeNow() + 600;
+      if (gesturesBlocked()) {
+        touchState = null;
+        return;
+      }
+      // If a two-finger gesture is forming before the drag locks in,
+      // re-anchor the start point at the new centroid.
+      if (touchState && touchState.locked) {
+        return;
+      }
+      if (event.touches.length > 2) {
+        touchState = null;
+        resetSwipeVisual();
+        return;
+      }
+      var center = touchCentroid(event.touches);
+      touchState = {
+        startX: center.x,
+        startY: center.y,
+        lastX: center.x,
+        lastY: center.y,
+        startTime: timeNow(),
+        moved: false,
+        horizontal: false,
+        tracked: false,
+        locked: false,
+        multi: event.touches.length > 1,
+      };
+    }
+
+    function handleTouchMove(event) {
+      if (!touchState || event.touches.length === 0) {
+        return;
+      }
+      if (gesturesBlocked()) {
+        touchState = null;
+        resetSwipeVisual();
+        return;
+      }
+      if (event.touches.length > 2) {
+        touchState = null;
+        resetSwipeVisual();
+        return;
+      }
+      var center = touchCentroid(event.touches);
+      var dx = center.x - touchState.startX;
+      var dy = center.y - touchState.startY;
+      touchState.lastX = center.x;
+      touchState.lastY = center.y;
+      if (event.touches.length > 1) {
+        touchState.multi = true;
+      }
+      if (!touchState.locked) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+          return;
+        }
+        touchState.moved = true;
+        clearSingleTapTimer();
+        lastTap = null;
+        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+          touchState.horizontal = true;
+          touchState.locked = true;
+          touchState.tracked = false;
+          resetSwipeVisual();
+          return;
+        }
+        if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+          touchState.locked = true;
+          touchState.tracked = true;
+        } else {
+          return;
+        }
+      }
+      if (!touchState.tracked) {
+        return;
+      }
+      event.preventDefault();
+      var direction = dy < 0 ? "older" : "newer";
+      var hasTarget = Boolean(navLinkFor(direction));
+      var raw = hasTarget ? dy * 0.45 : dy * 0.1;
+      var limit = hasTarget ? 140 : 24;
+      var translate = Math.max(-limit, Math.min(limit, raw));
+      if (reduceMotion || !stage) {
+        return;
+      }
+      stage.classList.add("is-reel-dragging");
+      stage.style.setProperty("--reel-swipe-y", Math.round(translate) + "px");
+    }
+
+    function finishTouch(event, cancelled) {
+      if (!touchState) {
+        return;
+      }
+      // Wait until every finger has lifted before completing a touch gesture.
+      if (!cancelled && event.type === "touchend" && event.touches.length > 0) {
+        return;
+      }
+      var state = touchState;
+      touchState = null;
+      var dx = state.lastX - state.startX;
+      var dy = state.lastY - state.startY;
+      if (state.tracked) {
+        var threshold = Math.min(96, Math.max(56, (player ? player.clientHeight : 480) * 0.12));
+        var direction = dy < 0 ? "older" : "newer";
+        var shouldNavigate =
+          !cancelled &&
+          Math.abs(dy) >= threshold &&
+          (dy < 0 ? dy <= -threshold : dy >= threshold) &&
+          timeNow() - state.startTime <= 1200;
+        resetSwipeVisual();
+        if (shouldNavigate) {
+          // Navigate after the browser finishes dispatching the touch sequence
+          // so multi-touch state is cleaned up before the page unloads.
+          window.setTimeout(function () {
+            tryNavigate(direction);
+          }, 0);
+        }
+        return;
+      }
+      if (cancelled || state.horizontal || state.moved || state.multi) {
+        resetSwipeVisual();
+        return;
+      }
+      if (event.type !== "touchend" || event.touches.length > 0) {
+        return;
+      }
+      var endPoint = event.changedTouches && event.changedTouches[0];
+      if (!endPoint) {
+        return;
+      }
+      if (timeNow() - state.startTime > 600) {
+        return;
+      }
+      handleReelTap(endPoint.clientX, endPoint.clientY);
+    }
+
+    bind(viewer, "wheel", handleWheel, { passive: false });
+    if (player) {
+      bind(player, "touchstart", handleTouchStart, { passive: true });
+      bind(player, "touchmove", handleTouchMove, { passive: false });
+      bind(player, "touchend", function (event) {
+        finishTouch(event, false);
+      }, { passive: true });
+      bind(player, "touchcancel", function (event) {
+        finishTouch(event, true);
+      }, { passive: true });
+    }
+
     function handleKey(event) {
+      if (gesturesBlocked()) {
+        return;
+      }
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         var selector =
           event.key === "ArrowUp"
@@ -169,7 +539,13 @@
     if (player && toggleButton && muteButton) {
       player.classList.add("is-enhanced");
       video.removeAttribute("controls");
-      bind(video, "click", toggleFromUser);
+      bind(video, "click", function (event) {
+        if (timeNow() < suppressVideoClickUntil) {
+          event.preventDefault();
+          return;
+        }
+        toggleFromUser();
+      });
       bind(toggleButton, "click", toggleFromUser);
       bind(muteButton, "click", function () {
         video.muted = !video.muted;
@@ -246,8 +622,12 @@
           observer.disconnect();
           observer = null;
         }
+        clearSingleTapTimer();
+        touchState = null;
+        lastTap = null;
+        resetSwipeVisual();
         listeners.forEach(function (entry) {
-          entry.target.removeEventListener(entry.type, entry.handler, entry.capture);
+          entry.target.removeEventListener(entry.type, entry.handler, entry.options);
         });
         listeners = [];
         if (!video.paused) {

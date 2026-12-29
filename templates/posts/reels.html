@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block body_class %}page-reels{% endblock %}
+{% block body_class %}page-reels{% if reel %} page-reels--viewer{% endif %}{% endblock %}
 
 {% block title %}Reels &middot; SNAPGRAM{% endblock %}
 

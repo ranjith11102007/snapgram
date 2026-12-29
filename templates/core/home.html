@@ -20,8 +20,8 @@
           <span class="avatar avatar--sm avatar--placeholder" aria-hidden="true">{{ user.profile.initials }}</span>
         {% endif %}
       </a>
-      <a class="composer-prompt" href="{% url 'posts:create' %}">
-        <span>Share a photo with everyone...</span>
+      <a class="composer-prompt" href="{% url 'core:create_choice' %}" data-create-chooser-open aria-haspopup="dialog" aria-controls="create-chooser-dialog">
+        <span>Share a photo or reel with everyone...</span>
       </a>
       <div class="composer-actions">
         <a class="btn btn--secondary btn--sm" href="{% url 'stories:create' %}">Add story</a>

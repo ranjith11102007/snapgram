@@ -42,6 +42,12 @@ def landing_page(request):
     return render(request, "core/landing.html")
 
 
+@login_required
+def create_choice(request):
+    """No-JavaScript fallback chooser for creating a post or a reel."""
+    return render(request, "core/create_choice.html")
+
+
 def home_feed(request):
     """Signed-in home feed; anonymous visitors are sent to the landing page."""
     if not request.user.is_authenticated:
