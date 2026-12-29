@@ -160,6 +160,7 @@ class ReelUploadTests(ReelTestCase):
         self.assertContains(response, 'name="caption"')
         self.assertNotContains(response, 'name="image"')
         self.assertContains(response, "MP4 or WebM")
+        self.assertContains(response, "50 MB")
 
     def test_create_form_renders_multi_step_wizard_and_discard_dialog(self):
         self.client.force_login(self.alice)
@@ -279,12 +280,39 @@ class ReelUploadTests(ReelTestCase):
         self.assertIn("valid", str(response.context["form"].errors["video"]).lower())
         self.assertEqual(Post.objects.count(), 0)
 
-    def test_rejects_video_over_twenty_five_megabytes(self):
-        oversized = make_mp4_bytes() + b"\x00" * (25 * 1024 * 1024)
+    def test_rejects_video_over_fifty_megabytes(self):
+        oversized = make_mp4_bytes() + b"\x00" * (50 * 1024 * 1024)
         response = self.upload_reel(name="huge.mp4", content=oversized)
         self.assertEqual(response.status_code, 200)
-        self.assertIn("25 MB", str(response.context["form"].errors["video"]))
+        self.assertIn("50 MB", str(response.context["form"].errors["video"]))
         self.assertEqual(Post.objects.count(), 0)
+
+    def test_video_validator_accepts_exactly_fifty_megabytes_for_reels_and_stories(self):
+        from apps.core.video_utils import (
+            MAX_VIDEO_BYTES,
+            VideoValidationError,
+            validate_video_upload,
+        )
+
+        class SizedVideo:
+            name = "limit.mp4"
+            content_type = "video/mp4"
+
+            def __init__(self, size):
+                self.size = size
+
+            def seek(self, *args):
+                return 0
+
+            def read(self, size=-1):
+                payload = make_mp4_bytes()
+                return payload if size is None or size < 0 else payload[:size]
+
+        self.assertEqual(MAX_VIDEO_BYTES, 50 * 1024 * 1024)
+        self.assertEqual(validate_video_upload(SizedVideo(MAX_VIDEO_BYTES)), ".mp4")
+        with self.assertRaises(VideoValidationError) as raised:
+            validate_video_upload(SizedVideo(MAX_VIDEO_BYTES + 1))
+        self.assertIn("50 MB", str(raised.exception))
 
     def test_photo_upload_form_stays_photo_only(self):
         self.client.force_login(self.alice)
@@ -333,7 +361,11 @@ class ReelFeedTests(ReelTestCase):
             "data-reel-video",
             "data-reel-toggle",
             "data-reel-mute",
-            'class="reel-mute-toggle is-muted"',
+            'class="reel-mute-toggle"',
+            'aria-label="Mute reel"',
+            'aria-pressed="false"',
+            "data-reel-unmute-prompt",
+            "Tap to unmute",
             'class="post-menu-panel reel-menu-panel"',
             f'data-share-url="{reverse("reels:detail", args=[reel.pk])}"',
             f'href="{reverse("posts:detail", args=[reel.pk])}"',
@@ -480,7 +512,12 @@ class ReelFeedTests(ReelTestCase):
         self.assertContains(response, "data-reel-video")
         self.assertContains(response, "data-reel-toggle")
         self.assertContains(response, "data-reel-mute")
-        self.assertContains(response, "muted")
+        self.assertContains(response, "data-reel-unmute-prompt")
+        html = response.content.decode("utf-8")
+        video_start = html.index("<video")
+        video_tag = html[video_start : html.index(">", video_start)]
+        self.assertNotIn(" muted", video_tag)
+        self.assertNotIn("is-muted", html)
         self.assertContains(response, "loop")
         self.assertContains(response, "playsinline")
         self.assertContains(response, "controls")

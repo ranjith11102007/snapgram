@@ -301,6 +301,12 @@ class StoryVideoTests(StoryBaseTestCase):
         self.assertEqual(item.video_type, "video/webm")
         self.assertEqual(active_story_queryset().get(pk=story.pk).video_count, 1)
 
+    def test_create_form_documents_shared_50_mb_video_limit(self):
+        self.client.force_login(self.alice)
+        response = self.client.get(reverse("stories:create"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "videos up to 50 MB")
+
     def test_create_rejects_invalid_video_signatures_and_extensions(self):
         bad_mp4 = make_video("bad.mp4", "video/mp4", content=b"not-a-real-video")
         with self.assertRaises(ValueError):

@@ -148,8 +148,8 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 # Uploads are validated further in application services (photos and videos).
-# Reels may be up to 25 MB; large files spill to temporary storage on disk.
-DATA_UPLOAD_MAX_MEMORY_SIZE = 30 * 1024 * 1024  # 30 MB, allows multipart overhead
+# Reels and story videos may be up to 50 MB; large files spill to temporary storage on disk.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 60 * 1024 * 1024  # 60 MB, allows multipart overhead
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5 MB in memory per file
 
 STORAGES = {

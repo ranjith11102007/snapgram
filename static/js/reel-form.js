@@ -164,7 +164,7 @@
   var summaryVideo = null;
   var summaryCaption = null;
   var captionCount = null;
-  var maxBytes = 25 * 1024 * 1024;
+  var maxBytes = 50 * 1024 * 1024;
   var maxCaption = 2200;
   var cancelUrl = "/";
 
@@ -277,7 +277,7 @@
       return "Choose an MP4 or WebM video.";
     }
     if (file.size > maxBytes) {
-      return "That video is too large. Choose a file 25 MB or smaller.";
+      return "That video is too large. Choose a file " + Math.round(maxBytes / (1024 * 1024)) + " MB or smaller.";
     }
     if (file.size === 0) {
       return "That video file is empty. Choose another file.";

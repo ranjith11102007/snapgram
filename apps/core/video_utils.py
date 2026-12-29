@@ -10,7 +10,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-MAX_VIDEO_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB
 MAX_STORY_CLIP_MS = 60_000
 ALLOWED_VIDEO_EXTENSIONS = {".mp4": "mp4", ".webm": "webm"}
 GENERIC_CONTENT_TYPES = {"", "application/octet-stream"}

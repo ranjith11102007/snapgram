@@ -123,7 +123,7 @@
               </svg>
             </span>
             <span class="reel-dropzone-title" data-reel-dropzone-title>Drag and drop a video</span>
-            <span class="muted reel-dropzone-sub">MP4 or WebM, up to 25 MB</span>
+            <span class="muted reel-dropzone-sub">MP4 or WebM, up to 50 MB</span>
             <span class="btn btn--secondary btn--sm reel-dropzone-browse">Select from computer</span>
           </label>
           <p class="reel-dropzone-file" data-reel-file-info hidden></p>
@@ -131,7 +131,7 @@
           {% for error in form.video.errors %}
             <p class="field-error" role="alert" data-server-video-error>{{ error }}</p>
           {% endfor %}
-          <p class="help-text">Videos are stored as uploaded and must be 25 MB or smaller.</p>
+          <p class="help-text">Videos are stored as uploaded and must be 50 MB or smaller.</p>
 
           <div class="reel-wizard-actions">
             <a class="btn btn--secondary" href="{% url 'reels:feed' %}" data-reel-cancel>Cancel</a>

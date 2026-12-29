@@ -15,7 +15,7 @@
   var errorBox = form.querySelector("[data-story-editor-error]");
   var MAX_ITEMS = 3;
   var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-  var MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+  var MAX_VIDEO_BYTES = 50 * 1024 * 1024;
   var MAX_CLIP_SECONDS = 60;
   var MIN_CLIP_SECONDS = 1;
   var IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -82,7 +82,7 @@
         return "The video file extension does not match its content type.";
       }
       if (file.size > MAX_VIDEO_BYTES) {
-        return "Each video must be 25 MB or smaller.";
+        return "Each video must be 50 MB or smaller.";
       }
       return "";
     }

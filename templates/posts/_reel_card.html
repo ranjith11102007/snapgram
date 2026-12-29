@@ -75,7 +75,6 @@
       <video
         class="reel-stage-video"
         data-reel-video
-        muted
         loop
         playsinline
         preload="metadata"
@@ -90,7 +89,7 @@
       <button type="button" class="reel-play-toggle" data-reel-toggle aria-label="Play reel" title="Play reel">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
       </button>
-      <button type="button" class="reel-mute-toggle is-muted" data-reel-mute aria-label="Unmute reel" aria-pressed="true" title="Unmute reel">
+      <button type="button" class="reel-mute-toggle" data-reel-mute aria-label="Mute reel" aria-pressed="false" title="Mute reel">
         <svg class="reel-icon-unmuted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/>
           <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
@@ -99,6 +98,13 @@
           <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/>
           <path d="m16 9.5 5 5M21 9.5l-5 5"/>
         </svg>
+      </button>
+      <button type="button" class="reel-unmute-prompt" data-reel-unmute-prompt hidden aria-label="Tap to unmute reel" title="Tap to unmute">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/>
+          <path d="m16 9.5 5 5M21 9.5l-5 5"/>
+        </svg>
+        <span>Tap to unmute</span>
       </button>
     </div>
 

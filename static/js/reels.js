@@ -57,10 +57,19 @@
     var stage = viewer.querySelector("[data-reel-stage]") || player;
     var toggleButton = viewer.querySelector("[data-reel-toggle]");
     var muteButton = viewer.querySelector("[data-reel-mute]");
+    var promptButton = viewer.querySelector("[data-reel-unmute-prompt]");
     var userPaused = false;
     var isVisible = true;
     var observer = null;
     var listeners = [];
+    // Every reel starts with sound on. If the browser blocks audible autoplay
+    // on a cold load, playback falls back to muted and this flag keeps the
+    // unmute prompt visible until the first user gesture enables sound.
+    var needsSoundUnlock = false;
+    // Markup defaults to unmuted; enforce that for refreshed/replaced cards.
+    video.muted = false;
+    video.defaultMuted = false;
+    video.removeAttribute("muted");
 
     var NAV_COOLDOWN = 650;
     var WHEEL_WINDOW = 180;
@@ -111,21 +120,78 @@
       muteButton.setAttribute("aria-pressed", muted ? "true" : "false");
     }
 
-    function attemptPlay() {
-      if (!video.paused) {
+    function updatePromptUI() {
+      if (!promptButton) {
         return;
       }
-      var attempt = video.play();
+      promptButton.hidden = !(needsSoundUnlock && video.muted);
+    }
+
+    function requestPlayback() {
+      var attempt;
+      try {
+        attempt = video.play();
+      } catch (error) {
+        updatePlayUI();
+        return;
+      }
       if (attempt && typeof attempt.catch === "function") {
-        attempt.catch(function () {
-          /* Autoplay may be blocked; the play overlay stays available. */
+        attempt.catch(function (error) {
           updatePlayUI();
+          if (
+            error &&
+            error.name === "NotAllowedError" &&
+            !video.muted &&
+            !needsSoundUnlock
+          ) {
+            // Playback with sound was blocked by the browser's autoplay
+            // policy. Fall back to muted autoplay and invite the user to
+            // enable sound with a tap.
+            needsSoundUnlock = true;
+            video.muted = true;
+            updateMuteUI();
+            updatePromptUI();
+            requestPlayback();
+          }
         });
       }
     }
 
+    function attemptPlay() {
+      if (!video.paused) {
+        return;
+      }
+      requestPlayback();
+    }
+
+    function enableSoundFromGesture() {
+      needsSoundUnlock = false;
+      if (video.muted) {
+        video.muted = false;
+      }
+      updateMuteUI();
+      updatePromptUI();
+      if (video.paused) {
+        userPaused = false;
+        attemptPlay();
+      }
+    }
+
+    function setMuted(muted) {
+      if (!muted) {
+        needsSoundUnlock = false;
+      }
+      video.muted = Boolean(muted);
+      updateMuteUI();
+      updatePromptUI();
+    }
+
     function playFromUser() {
       userPaused = false;
+      if (needsSoundUnlock) {
+        enableSoundFromGesture();
+        return;
+      }
       attemptPlay();
     }
 
@@ -142,16 +208,24 @@
       }
     }
 
+    function handleVideoClick() {
+      if (needsSoundUnlock) {
+        enableSoundFromGesture();
+        return;
+      }
+      toggleFromUser();
+    }
+
     function canAutoPlay() {
       return !reduceMotion && !userPaused && !document.hidden && isVisible;
     }
 
     function navigate(direction, href) {
       if (typeof options.onNavigate === "function") {
-        options.onNavigate(direction, href);
-      } else {
-        window.location.assign(href);
+        return options.onNavigate(direction, href);
       }
+      window.location.assign(href);
+      return true;
     }
 
     // ----------------------------------------------------------------------
@@ -175,21 +249,27 @@
       return commentsAreOpen() || menuIsOpen();
     }
 
-    function tryNavigate(direction) {
-      if (!direction || gesturesBlocked()) {
+    function tryNavigate(direction, href, force) {
+      if (!direction) {
+        return false;
+      }
+      if (!force && gesturesBlocked()) {
         return false;
       }
       var link = navLinkFor(direction);
-      if (!link) {
+      var targetHref = href || (link ? link.href : "");
+      if (!targetHref) {
         return false;
       }
       var current = timeNow();
-      if (current - lastNavAt < NAV_COOLDOWN) {
+      if (!force && current - lastNavAt < NAV_COOLDOWN) {
         return false;
       }
-      lastNavAt = current;
-      navigate(direction, link.href);
-      return true;
+      var started = navigate(direction, targetHref) !== false;
+      if (started) {
+        lastNavAt = current;
+      }
+      return started;
     }
 
     function handleWheel(event) {
@@ -320,7 +400,7 @@
         typeof window.matchMedia === "function" &&
         window.matchMedia("(max-width: 760px)").matches;
       if (!mobile) {
-        toggleFromUser();
+        handleVideoClick();
         return;
       }
       var current = Date.now();
@@ -333,6 +413,9 @@
         lastTap = null;
         showReelHeart(x, y);
         likeReelFromDoubleTap();
+        if (needsSoundUnlock) {
+          enableSoundFromGesture();
+        }
         return;
       }
       lastTap = { x: x, y: y, time: current };
@@ -340,7 +423,11 @@
       singleTapTimer = window.setTimeout(function () {
         singleTapTimer = null;
         lastTap = null;
-        toggleFromUser();
+        if (needsSoundUnlock) {
+          enableSoundFromGesture();
+        } else {
+          toggleFromUser();
+        }
       }, DOUBLE_TAP_WINDOW);
     }
 
@@ -428,17 +515,9 @@
       if (!touchState.tracked) {
         return;
       }
+      // Slide animation only: keep the current reel still while tracking the
+      // gesture, then slide after release.
       event.preventDefault();
-      var direction = dy < 0 ? "older" : "newer";
-      var hasTarget = Boolean(navLinkFor(direction));
-      var raw = hasTarget ? dy * 0.45 : dy * 0.1;
-      var limit = hasTarget ? 140 : 24;
-      var translate = Math.max(-limit, Math.min(limit, raw));
-      if (reduceMotion || !stage) {
-        return;
-      }
-      stage.classList.add("is-reel-dragging");
-      stage.style.setProperty("--reel-swipe-y", Math.round(translate) + "px");
     }
 
     function finishTouch(event, cancelled) {
@@ -530,8 +609,7 @@
 
       if (event.key === "m" || event.key === "M") {
         if (!event.repeat) {
-          video.muted = !video.muted;
-          updateMuteUI();
+          setMuted(!video.muted);
         }
       }
     }
@@ -544,12 +622,17 @@
           event.preventDefault();
           return;
         }
-        toggleFromUser();
+        handleVideoClick();
       });
       bind(toggleButton, "click", toggleFromUser);
       bind(muteButton, "click", function () {
-        video.muted = !video.muted;
-        updateMuteUI();
+        setMuted(!video.muted);
+      });
+    }
+    if (promptButton) {
+      bind(promptButton, "click", function (event) {
+        event.preventDefault();
+        enableSoundFromGesture();
       });
     }
 
@@ -558,12 +641,19 @@
     bind(video, "pause", updatePlayUI);
     bind(video, "ended", updatePlayUI);
     bind(video, "loadedmetadata", updatePlayUI);
-    bind(video, "volumechange", updateMuteUI);
+    bind(video, "volumechange", function () {
+      updateMuteUI();
+      updatePromptUI();
+    });
 
     updatePlayUI();
     updateMuteUI();
+    updatePromptUI();
 
-    if (typeof window.IntersectionObserver === "function") {
+    function startObserving() {
+      if (observer || typeof window.IntersectionObserver !== "function") {
+        return;
+      }
       observer = new IntersectionObserver(
         function (entries) {
           entries.forEach(function (entry) {
@@ -580,8 +670,10 @@
         { threshold: [0, 0.5, 0.8] }
       );
       observer.observe(player || video);
-    } else if (canAutoPlay()) {
-      attemptPlay();
+    }
+
+    if (!options.deferVisibility) {
+      startObserving();
     }
 
     if (options.autoplay && canAutoPlay()) {
@@ -617,6 +709,15 @@
       root: viewer,
       video: video,
       handleKey: handleKey,
+      navigate: function (direction, href, force) {
+        return tryNavigate(direction, href, force);
+      },
+      startObserving: function () {
+        startObserving();
+        if (canAutoPlay()) {
+          attemptPlay();
+        }
+      },
       destroy: function () {
         if (observer) {
           observer.disconnect();
@@ -638,6 +739,528 @@
     };
     viewer.__snapgramReel = instance;
     return instance;
+  }
+
+  // ------------------------------------------------------------------------
+  // In-place reel slide transitions (page viewer and overlay viewer)
+  // ------------------------------------------------------------------------
+
+  var SLIDE_DURATION = 360;
+  var slideCache = {};
+  var slidePending = {};
+  var pageViewer = null;
+  var pageHost = document.querySelector(".reels-page");
+  var pageCurrentUrl = window.location.href;
+  var pageHistoryIndex =
+    history.state && typeof history.state.reelIndex === "number"
+      ? history.state.reelIndex
+      : 0;
+  var pageSlideState = { transitioning: false, token: 0 };
+  var overlaySlideState = { transitioning: false, token: 0 };
+
+  function absoluteUrl(url) {
+    try {
+      return new URL(url, window.location.href).href;
+    } catch (error) {
+      return url;
+    }
+  }
+
+  function samePageUrl(a, b) {
+    return absoluteUrl(a) === absoluteUrl(b);
+  }
+
+  function rememberReelHtml(key, html) {
+    slideCache[key] = html;
+    var keys = Object.keys(slideCache);
+    while (keys.length > 12) {
+      delete slideCache[keys.shift()];
+    }
+  }
+
+  function fetchReelHtml(url) {
+    var key = absoluteUrl(url);
+    if (Object.prototype.hasOwnProperty.call(slideCache, key)) {
+      return Promise.resolve(slideCache[key]);
+    }
+    if (slidePending[key]) {
+      return slidePending[key];
+    }
+    var request = fetch(partialUrl(key), {
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    })
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error("Could not load reel.");
+        }
+        return response.text();
+      })
+      .then(function (html) {
+        if (!html || html.indexOf("data-reel-viewer") === -1) {
+          throw new Error("Reel viewer unavailable.");
+        }
+        rememberReelHtml(key, html);
+        delete slidePending[key];
+        return html;
+      })
+      .catch(function (error) {
+        delete slidePending[key];
+        throw error;
+      });
+    slidePending[key] = request;
+    return request;
+  }
+
+  function prefetchReel(url) {
+    if (!url) {
+      return;
+    }
+    var key = absoluteUrl(url);
+    if (
+      Object.prototype.hasOwnProperty.call(slideCache, key) ||
+      slidePending[key]
+    ) {
+      return;
+    }
+    fetchReelHtml(key).catch(function () {
+      /* The target will be fetched on demand if prefetching fails. */
+    });
+  }
+
+  function prefetchAdjacent(root) {
+    if (!root) {
+      return;
+    }
+    window.setTimeout(function () {
+      if (!document.contains(root) || !root.__snapgramReel) {
+        return;
+      }
+      root.querySelectorAll("a[data-reel-nav]").forEach(function (link) {
+        prefetchReel(link.href);
+      });
+    }, 80);
+  }
+
+  function makeViewerOptions(kind, opts) {
+    opts = opts || {};
+    return {
+      autoplay: Boolean(opts.autoplay),
+      deferVisibility: Boolean(opts.deferVisibility),
+      onNavigate: function (direction, href) {
+        return startReelSlide(kind, direction, href, { fromHistory: false });
+      },
+    };
+  }
+
+  function createPageViewer(root, opts) {
+    var instance = initViewer(root, makeViewerOptions("page", opts));
+    pageViewer = instance;
+    if (instance) {
+      prefetchAdjacent(root);
+    }
+    return instance;
+  }
+
+  function createOverlayViewer(root, opts) {
+    var instance = initViewer(root, makeViewerOptions("overlay", opts));
+    overlayViewer = instance;
+    if (instance) {
+      prefetchAdjacent(root);
+    }
+    return instance;
+  }
+
+  function slideStateFor(kind) {
+    return kind === "overlay" ? overlaySlideState : pageSlideState;
+  }
+
+  function slideHostFor(kind) {
+    return kind === "overlay" ? overlayContent : pageHost;
+  }
+
+  function cancelSlide(kind) {
+    var state = slideStateFor(kind);
+    state.token += 1;
+    state.transitioning = false;
+    var host = slideHostFor(kind);
+    if (host) {
+      host.classList.remove("is-reel-sliding");
+    }
+    if (typeof state.cleanup === "function") {
+      var cleanup = state.cleanup;
+      state.cleanup = null;
+      try {
+        cleanup();
+      } catch (error) {
+        /* Ignore cleanup errors while cancelling a transition. */
+      }
+    }
+  }
+
+  function parseReelRoot(html) {
+    var template = document.createElement("template");
+    if ("content" in template) {
+      template.innerHTML = html.trim();
+      return template.content.querySelector("[data-reel-viewer]");
+    }
+    var wrapper = document.createElement("div");
+    wrapper.innerHTML = html;
+    return wrapper.querySelector("[data-reel-viewer]");
+  }
+
+  function startReelSlide(kind, direction, href, opts) {
+    opts = opts || {};
+    if (!direction || !href) {
+      return false;
+    }
+    var state = slideStateFor(kind);
+    if (state.transitioning) {
+      if (!opts.fromHistory) {
+        return false;
+      }
+      // A browser Back/Forward during an animation supersedes the transition
+      // in progress and returns cleanly to the latest active viewer.
+      cancelSlide(kind);
+    }
+    if (kind === "overlay" && (!overlayOpen || !overlayContent)) {
+      return false;
+    }
+    var host = slideHostFor(kind);
+    if (!host) {
+      if (!opts.fromHistory) {
+        window.location.assign(href);
+      }
+      return false;
+    }
+    var currentViewer = kind === "overlay" ? overlayViewer : pageViewer;
+    var oldRoot = currentViewer ? currentViewer.root : host.querySelector("[data-reel-viewer]");
+    if (!oldRoot || oldRoot.parentNode !== host) {
+      if (!opts.fromHistory) {
+        window.location.assign(href);
+      }
+      return false;
+    }
+    state.transitioning = true;
+    var token = ++state.token;
+    var targetUrl = absoluteUrl(href);
+
+    function fail() {
+      if (token !== state.token) {
+        return;
+      }
+      state.transitioning = false;
+      if (opts.fromHistory) {
+        window.location.reload();
+      } else {
+        window.location.assign(targetUrl);
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(slideCache, targetUrl)) {
+      try {
+        performReelSlide(
+          kind,
+          direction,
+          targetUrl,
+          slideCache[targetUrl],
+          opts,
+          state,
+          token,
+          currentViewer,
+          oldRoot
+        );
+      } catch (error) {
+        fail();
+      }
+      return true;
+    }
+
+    fetchReelHtml(targetUrl)
+      .then(function (html) {
+        if (token !== state.token || !state.transitioning) {
+          return;
+        }
+        try {
+          performReelSlide(
+            kind,
+            direction,
+            targetUrl,
+            html,
+            opts,
+            state,
+            token,
+            currentViewer,
+            oldRoot
+          );
+        } catch (error) {
+          fail();
+        }
+      })
+      .catch(function () {
+        fail();
+      });
+    return true;
+  }
+
+  function performReelSlide(
+    kind,
+    direction,
+    href,
+    html,
+    opts,
+    state,
+    token,
+    oldInstance,
+    oldRoot
+  ) {
+    var host = slideHostFor(kind);
+    var newRoot = parseReelRoot(html);
+    if (
+      !host ||
+      !newRoot ||
+      !oldRoot ||
+      oldRoot.parentNode !== host ||
+      token !== state.token
+    ) {
+      throw new Error("Reel viewer unavailable.");
+    }
+
+    // Start loading the incoming reel's media while it slides in.
+    var incomingVideo = newRoot.querySelector("[data-reel-video]");
+    if (incomingVideo) {
+      incomingVideo.preload = "auto";
+    }
+
+    if (kind === "overlay") {
+      if (!overlayOpen) {
+        throw new Error("Reel overlay unavailable.");
+      }
+      history.replaceState({ reelOverlay: true }, "", href);
+      overlay.classList.remove("is-comments-open");
+    } else if (!opts.fromHistory) {
+      pageHistoryIndex += 1;
+      history.pushState(
+        { reelViewer: true, reelIndex: pageHistoryIndex },
+        "",
+        href
+      );
+      pageCurrentUrl = absoluteUrl(href);
+    } else {
+      pageCurrentUrl = absoluteUrl(href);
+    }
+
+    function replaceInstantly() {
+      if (oldInstance) {
+        oldInstance.destroy();
+      }
+      oldRoot.replaceWith(newRoot);
+      var instance =
+        kind === "overlay"
+          ? createOverlayViewer(newRoot, { autoplay: true })
+          : createPageViewer(newRoot, { autoplay: true });
+      state.transitioning = false;
+      if (kind === "page") {
+        try {
+          window.scrollTo(0, 0);
+        } catch (error) {
+          /* Ignore scroll failures in restricted contexts. */
+        }
+      }
+      return instance;
+    }
+
+    var canAnimate =
+      !reduceMotion &&
+      typeof oldRoot.animate === "function" &&
+      typeof newRoot.animate === "function";
+    if (!canAnimate) {
+      replaceInstantly();
+      return;
+    }
+
+    var oldRect = oldRoot.getBoundingClientRect();
+    var hostRect = host.getBoundingClientRect();
+    host.classList.add("is-reel-sliding");
+
+    oldRoot.style.position = "absolute";
+    oldRoot.style.top = oldRect.top - hostRect.top + "px";
+    oldRoot.style.left = oldRect.left - hostRect.left + "px";
+    oldRoot.style.width = oldRect.width + "px";
+    oldRoot.style.height = oldRect.height + "px";
+    oldRoot.style.margin = "0";
+    oldRoot.style.zIndex = "2";
+    oldRoot.style.pointerEvents = "none";
+    oldRoot.setAttribute("aria-hidden", "true");
+    if ("inert" in oldRoot) {
+      oldRoot.inert = true;
+    }
+    if (oldInstance) {
+      oldInstance.destroy();
+    }
+    oldRoot.parentNode.insertBefore(newRoot, oldRoot.nextSibling);
+
+    var newInstance =
+      kind === "overlay"
+        ? createOverlayViewer(newRoot, {
+            autoplay: true,
+            deferVisibility: true,
+          })
+        : createPageViewer(newRoot, {
+            autoplay: true,
+            deferVisibility: true,
+          });
+    if (kind === "overlay") {
+      overlay.classList.remove("is-comments-open");
+    }
+
+    var distance = Math.max(
+      oldRect.height,
+      newRoot.getBoundingClientRect().height,
+      320
+    );
+    var exitY = direction === "older" ? -distance : distance;
+    var enterY = direction === "older" ? distance : -distance;
+    var oldAnim = null;
+    var newAnim = null;
+    var finished = false;
+
+    function cleanup() {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      if (state.cleanup === cleanup) {
+        state.cleanup = null;
+      }
+      host.classList.remove("is-reel-sliding");
+      try {
+        if (oldAnim) {
+          oldAnim.cancel();
+        }
+        if (newAnim) {
+          newAnim.cancel();
+        }
+      } catch (error) {
+        /* Ignore already-finished animations. */
+      }
+      if (oldRoot.parentNode) {
+        oldRoot.parentNode.removeChild(oldRoot);
+      }
+      if (token === state.token) {
+        state.transitioning = false;
+        if (
+          newInstance &&
+          newRoot.isConnected &&
+          newRoot.__snapgramReel === newInstance
+        ) {
+          newInstance.startObserving();
+        } else if (newInstance) {
+          newInstance.destroy();
+        }
+        if (kind === "page") {
+          try {
+            window.scrollTo(0, 0);
+          } catch (error) {
+            /* Ignore scroll failures in restricted contexts. */
+          }
+        }
+      } else if (newInstance && newRoot.__snapgramReel === newInstance) {
+        newInstance.destroy();
+      }
+    }
+    state.cleanup = cleanup;
+
+    try {
+      oldAnim = oldRoot.animate(
+        [
+          { transform: "translateY(0)" },
+          { transform: "translateY(" + exitY + "px)" },
+        ],
+        {
+          duration: SLIDE_DURATION,
+          easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
+          fill: "forwards",
+        }
+      );
+      newAnim = newRoot.animate(
+        [
+          { transform: "translateY(" + enterY + "px)" },
+          { transform: "translateY(0)" },
+        ],
+        {
+          duration: SLIDE_DURATION,
+          easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
+          fill: "backwards",
+        }
+      );
+    } catch (error) {
+      cleanup();
+      return;
+    }
+
+    var remaining = 2;
+    var timer = window.setTimeout(cleanup, SLIDE_DURATION + 120);
+    function animationDone() {
+      remaining -= 1;
+      if (remaining <= 0) {
+        window.clearTimeout(timer);
+        cleanup();
+      }
+    }
+    if (oldAnim && oldAnim.finished && typeof oldAnim.finished.then === "function") {
+      oldAnim.finished.then(animationDone, animationDone);
+    } else {
+      window.setTimeout(animationDone, SLIDE_DURATION);
+    }
+    if (newAnim && newAnim.finished && typeof newAnim.finished.then === "function") {
+      newAnim.finished.then(animationDone, animationDone);
+    } else {
+      window.setTimeout(animationDone, SLIDE_DURATION);
+    }
+  }
+
+  function pageDirectionForHistory() {
+    var target = window.location.href;
+    var state = history.state;
+    if (samePageUrl(target, pageCurrentUrl)) {
+      return null;
+    }
+    if (state && typeof state.reelIndex === "number") {
+      var previousIndex = pageHistoryIndex;
+      pageHistoryIndex = state.reelIndex;
+      return state.reelIndex < previousIndex ? "newer" : "older";
+    }
+    pageHistoryIndex = 0;
+    var root = pageViewer
+      ? pageViewer.root
+      : pageHost
+        ? pageHost.querySelector("[data-reel-viewer]")
+        : null;
+    if (root) {
+      var newerLink = root.querySelector('a[data-reel-nav="newer"]');
+      if (newerLink && samePageUrl(newerLink.href, target)) {
+        return "newer";
+      }
+      var olderLink = root.querySelector('a[data-reel-nav="older"]');
+      if (olderLink && samePageUrl(olderLink.href, target)) {
+        return "older";
+      }
+    }
+    return "newer";
+  }
+
+  function handlePagePopstate() {
+    if (!pageHost || (!pageViewer && !pageHost.querySelector("[data-reel-viewer]"))) {
+      return;
+    }
+    var direction = pageDirectionForHistory();
+    if (!direction) {
+      return;
+    }
+    startReelSlide("page", direction, window.location.href, {
+      fromHistory: true,
+    });
   }
 
   // ------------------------------------------------------------------------
@@ -934,6 +1557,7 @@
     if (!overlayContent) {
       return;
     }
+    cancelSlide("overlay");
     destroyOverlayViewer();
     overlayContent.innerHTML = overlayLoadingHTML;
   }
@@ -961,6 +1585,7 @@
         if (requestId !== overlayRequestId || !overlayOpen) {
           return;
         }
+        cancelSlide("overlay");
         destroyOverlayViewer();
         overlay.classList.remove("is-comments-open");
         overlayContent.innerHTML = html;
@@ -968,15 +1593,7 @@
         if (!root) {
           throw new Error("Reel viewer unavailable.");
         }
-        overlayViewer = initViewer(root, {
-          autoplay: true,
-          onNavigate: function (direction, href) {
-            if (history.state && history.state.reelOverlay) {
-              history.replaceState({ reelOverlay: true }, "", href);
-            }
-            loadOverlay(href, false);
-          },
-        });
+        overlayViewer = createOverlayViewer(root, { autoplay: true });
         if (initial) {
           try {
             root.focus({ preventScroll: true });
@@ -1030,6 +1647,7 @@
 
   function finalizeOverlayClose() {
     overlayRequestId += 1;
+    cancelSlide("overlay");
     destroyOverlayViewer();
     if (overlay) {
       overlay.hidden = true;
@@ -1064,17 +1682,17 @@
     }
   }
 
-  if (overlay) {
-    window.addEventListener("popstate", function (event) {
-      if (overlayOpen) {
-        finalizeOverlayClose();
-        return;
-      }
-      if (event.state && event.state.reelOverlay) {
-        activateOverlay(window.location.href, true);
-      }
-    });
-  }
+  window.addEventListener("popstate", function (event) {
+    if (overlayOpen) {
+      finalizeOverlayClose();
+      return;
+    }
+    if (event.state && event.state.reelOverlay && overlay) {
+      activateOverlay(window.location.href, true);
+      return;
+    }
+    handlePagePopstate();
+  });
 
   // ------------------------------------------------------------------------
   // Delegated click handling
@@ -1141,15 +1759,27 @@
       return;
     }
 
-    // Navigation arrows inside the fullscreen overlay swap reels in place.
-    var overlayNav = target.closest("a[data-reel-nav]");
-    if (overlayNav && overlayNav.closest("[data-reel-overlay]")) {
-      event.preventDefault();
-      if (history.state && history.state.reelOverlay) {
-        history.replaceState({ reelOverlay: true }, "", overlayNav.href);
+    // Navigation arrows slide to the next/previous reel in place, both in
+    // the fullscreen overlay and on the direct reel page.
+    var reelNav = target.closest("a[data-reel-nav]");
+    if (reelNav) {
+      var navRoot = reelNav.closest("[data-reel-viewer]");
+      var navViewer = navRoot ? navRoot.__snapgramReel : null;
+      if (navViewer && typeof navViewer.navigate === "function") {
+        event.preventDefault();
+        navViewer.navigate(reelNav.getAttribute("data-reel-nav"), reelNav.href, true);
+        return;
       }
-      loadOverlay(overlayNav.href, false);
-      return;
+      if (reelNav.closest("[data-reel-overlay]")) {
+        event.preventDefault();
+        startReelSlide(
+          "overlay",
+          reelNav.getAttribute("data-reel-nav"),
+          reelNav.href,
+          { fromHistory: false }
+        );
+        return;
+      }
     }
 
     // Feed / tiles / hover card reel links open the fullscreen overlay.
@@ -1257,10 +1887,9 @@
   // Global keyboard handling for the active viewer
   // ------------------------------------------------------------------------
 
-  var pageViewer = null;
   document.querySelectorAll("[data-reel-viewer]").forEach(function (root) {
     if (!root.closest("[data-reel-overlay]")) {
-      pageViewer = initViewer(root, {});
+      createPageViewer(root, { autoplay: true });
     }
   });
 
